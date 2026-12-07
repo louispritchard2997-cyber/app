@@ -1,0 +1,6 @@
+{
+  "name": "Louis TV",
+  "description": "Minimalist Apple TV-inspired custom Android TV and Amazon Fire Stick launcher.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
