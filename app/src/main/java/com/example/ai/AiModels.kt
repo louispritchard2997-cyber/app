@@ -190,7 +190,7 @@ data class AdaptiveUiConfig(
   val prioritizedPackages: List<String> = emptyList(),
   val categories: List<ContentCategory> = emptyList(),
   val quickSettingIds: List<String> = emptyList(),
-  val showRecentRow: Boolean = true,
+  val showRecentRow: Boolean = false,
   val showContinueWatching: Boolean = true,
   val showClock: Boolean = true,
   val summaryNote: String = "Classic Louis TV dark navy interface",
@@ -292,6 +292,7 @@ data class ContinueWatchingItem(
   val progressPercent: Int?,
   val mediaType: String,
   val isVerifiedSource: Boolean,
+  val artworkUrl: String? = null,
 )
 
 data class DeviceMetricsSnapshot(

@@ -2,9 +2,8 @@ package com.example.ui.components
 
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +49,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.example.launcher.AppItem
 import com.example.ui.theme.FocusRingWhite
 import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyCardFocused
+import com.example.ui.theme.NavyDeepest
 import com.example.ui.theme.OverlayScrim
 import com.example.ui.theme.PanelBorder
 import com.example.ui.theme.PanelSurface
@@ -184,30 +184,30 @@ internal fun OptionRow(
   var isFocused by remember { mutableStateOf(false) }
   val scale by
     animateFloatAsState(
-      targetValue = if (isFocused) 1.03f else 1.0f,
-      animationSpec = spring(dampingRatio = 0.75f, stiffness = 420f),
+      targetValue = if (isFocused) 1.025f else 1.0f,
+      animationSpec = tween(durationMillis = 90),
       label = "option_scale",
     )
-  val bgColor by
-    animateColorAsState(
-      targetValue = if (isFocused) NavyCardFocused else NavyCard.copy(alpha = 0.72f),
-      label = "option_bg",
-    )
-  val borderColor by
-    animateColorAsState(
-      targetValue = if (isFocused) FocusRingWhite else Color.White.copy(alpha = 0.08f),
-      label = "option_border",
-    )
+
+  val bgColor = if (isFocused) FocusRingWhite else NavyCard.copy(alpha = 0.65f)
+  val borderColor = if (isFocused) FocusRingWhite else Color.White.copy(alpha = 0.08f)
+  val contentColor = if (isFocused) NavyDeepest else TextPrimary
+  val secondaryContentColor =
+    if (isFocused) NavyDeepest.copy(alpha = 0.72f)
+    else TextSecondary.copy(alpha = 0.78f)
 
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .scale(scale)
+        .graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+        }
         .defaultMinSize(minHeight = 52.dp)
         .clip(RoundedCornerShape(14.dp))
         .background(bgColor)
-        .border(if (isFocused) 2.dp else 1.dp, borderColor, RoundedCornerShape(14.dp))
+        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
         .onFocusChanged { isFocused = it.isFocused }
         .focusable()
         .onPreviewKeyEvent { keyEvent ->
@@ -232,7 +232,7 @@ internal fun OptionRow(
     Icon(
       imageVector = icon,
       contentDescription = null,
-      tint = if (isFocused) Color.White else TextSecondary,
+      tint = if (isFocused) NavyDeepest else TextSecondary,
       modifier = Modifier.size(22.dp),
     )
     Spacer(modifier = Modifier.width(14.dp))
@@ -240,14 +240,14 @@ internal fun OptionRow(
       Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
-        color = if (isFocused) Color.White else TextPrimary,
+        color = contentColor,
         fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
       )
       if (!subtitle.isNullOrBlank()) {
         Text(
           text = subtitle,
           style = MaterialTheme.typography.bodyMedium,
-          color = TextSecondary.copy(alpha = 0.8f),
+          color = secondaryContentColor,
         )
       }
     }
@@ -256,7 +256,7 @@ internal fun OptionRow(
       Text(
         text = trailingText,
         style = MaterialTheme.typography.labelLarge,
-        color = if (isFocused) Color.White else TextSecondary,
+        color = secondaryContentColor,
       )
     }
   }

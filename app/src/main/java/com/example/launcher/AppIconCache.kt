@@ -32,6 +32,11 @@ class AppIconCache(context: Context) {
       }
     }
 
+  fun getCached(app: AppItem): CachedAppGraphics? {
+    val cacheKey = "${app.packageName}/${app.activityName}"
+    return cache.get(cacheKey)
+  }
+
   fun get(app: AppItem): CachedAppGraphics {
     val cacheKey = "${app.packageName}/${app.activityName}"
     cache.get(cacheKey)?.let {
@@ -40,6 +45,15 @@ class AppIconCache(context: Context) {
     val loaded = loadGraphics(app)
     cache.put(cacheKey, loaded)
     return loaded
+  }
+
+  fun prewarm(apps: List<AppItem>, limit: Int = 20) {
+    for (app in apps.take(limit)) {
+      val cacheKey = "${app.packageName}/${app.activityName}"
+      if (cache.get(cacheKey) == null) {
+        cache.put(cacheKey, loadGraphics(app))
+      }
+    }
   }
 
   fun invalidate(packageName: String) {
@@ -65,6 +79,17 @@ class AppIconCache(context: Context) {
         null
       }
 
+    if (bannerDrawable != null) {
+      val bannerBitmap = drawableToBitmap(bannerDrawable, MAX_BANNER_WIDTH, MAX_BANNER_HEIGHT)
+      if (bannerBitmap != null) {
+        return CachedAppGraphics(
+          banner = bannerBitmap.asImageBitmap(),
+          icon = null,
+          accentColor = Color(0xFF15284A),
+        )
+      }
+    }
+
     val iconDrawable: Drawable? =
       try {
         pm.getActivityIcon(component)
@@ -76,12 +101,11 @@ class AppIconCache(context: Context) {
         }
       }
 
-    val bannerBitmap = bannerDrawable?.let { drawableToBitmap(it, MAX_BANNER_WIDTH, MAX_BANNER_HEIGHT) }
     val iconBitmap = iconDrawable?.let { drawableToBitmap(it, MAX_ICON_SIZE, MAX_ICON_SIZE) }
-    val accent = iconBitmap?.let { sampleAccentColor(it) } ?: Color(0xFF1A3563)
+    val accent = iconBitmap?.let { sampleAccentColor(it) } ?: Color(0xFF15284A)
 
     return CachedAppGraphics(
-      banner = bannerBitmap?.asImageBitmap(),
+      banner = null,
       icon = iconBitmap?.asImageBitmap(),
       accentColor = accent,
     )
@@ -120,7 +144,7 @@ class AppIconCache(context: Context) {
 
   private fun sampleAccentColor(bitmap: Bitmap): Color {
     return try {
-      val small = Bitmap.createScaledBitmap(bitmap, 6, 6, true)
+      val small = Bitmap.createScaledBitmap(bitmap, 4, 4, false)
       var rSum = 0L
       var gSum = 0L
       var bSum = 0L
@@ -141,26 +165,25 @@ class AppIconCache(context: Context) {
         small.recycle()
       }
       if (count == 0L) {
-        Color(0xFF1A3563)
+        Color(0xFF15284A)
       } else {
-        val avgR = ((rSum / count).toInt() * 0.45f).toInt().coerceIn(10, 110)
-        val avgG = ((gSum / count).toInt() * 0.45f).toInt().coerceIn(18, 120)
-        val avgB = ((bSum / count).toInt() * 0.55f).toInt().coerceIn(32, 145)
+        val avgR = ((rSum / count).toInt() * 0.42f).toInt().coerceIn(10, 105)
+        val avgG = ((gSum / count).toInt() * 0.42f).toInt().coerceIn(18, 115)
+        val avgB = ((bSum / count).toInt() * 0.52f).toInt().coerceIn(32, 140)
         Color(android.graphics.Color.rgb(avgR, avgG, avgB)).copy(alpha = 0.85f)
       }
     } catch (_: Exception) {
-      Color(Color(0xFF1A3563).toArgb())
+      Color(Color(0xFF15284A).toArgb())
     }
   }
 
   companion object {
-    private const val MAX_ICON_SIZE = 192
-    private const val MAX_BANNER_WIDTH = 420
-    private const val MAX_BANNER_HEIGHT = 240
+    private const val MAX_ICON_SIZE = 144
+    private const val MAX_BANNER_WIDTH = 360
+    private const val MAX_BANNER_HEIGHT = 202
 
     private fun calculateCacheSizeBytes(): Int {
       val maxMemoryKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
-      // Cap icon cache at 16 MB or 10% of heap to keep older Fire Sticks snappy
       val targetBytes = (maxMemoryKb / 10) * 1024
       return targetBytes.coerceIn(4 * 1024 * 1024, 16 * 1024 * 1024)
     }

@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
     lifecycle.addObserver(
       LifecycleEventObserver { _, event ->
         if (event == Lifecycle.Event.ON_RESUME) {
-          viewModel.refreshApps()
+          viewModel.refreshContinueWatching(throttled = true)
         }
       }
     )

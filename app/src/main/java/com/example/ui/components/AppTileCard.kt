@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import android.view.KeyEvent as NativeKeyEvent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -25,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,21 +31,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -78,6 +74,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val TileShape = RoundedCornerShape(18.dp)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppTileCard(
@@ -100,16 +98,22 @@ fun AppTileCard(
   var longPressJob by remember { mutableStateOf<Job?>(null) }
   var longPressTriggered by remember { mutableStateOf(false) }
 
-  val accentThemeColor = parseSafeHexColor(adaptiveConfig.accentColorHex, FocusGlowIce)
-
-  val graphics by
-    produceState<CachedAppGraphics?>(
-      initialValue = null,
-      key1 = app.packageName,
-      key2 = app.activityName,
-    ) {
-      value = withContext(Dispatchers.IO) { iconCache.get(app) }
+  val accentThemeColor =
+    remember(adaptiveConfig.accentColorHex) {
+      parseSafeHexColor(adaptiveConfig.accentColorHex, FocusGlowIce)
     }
+
+  // Synchronous RAM lookup first — avoids coroutine thrashing & blank flicker during scrolling
+  var graphics by
+    remember(app.packageName, app.activityName) {
+      mutableStateOf<CachedAppGraphics?>(iconCache.getCached(app))
+    }
+
+  LaunchedEffect(app.packageName, app.activityName) {
+    if (graphics == null) {
+      graphics = withContext(Dispatchers.IO) { iconCache.get(app) }
+    }
+  }
 
   LaunchedEffect(isReorderingThis) {
     if (isReorderingThis) {
@@ -119,10 +123,10 @@ fun AppTileCard(
 
   val focusScaleTarget =
     when {
-      isReorderingThis -> 1.10f
+      isReorderingThis -> 1.09f
       !isFocused -> 1.0f
-      adaptiveConfig.focusEffect == FocusEffectStyle.CRISP_RING -> 1.02f
-      adaptiveConfig.focusEffect == FocusEffectStyle.SUBTLE_SCALE -> 1.04f
+      adaptiveConfig.focusEffect == FocusEffectStyle.CRISP_RING -> 1.03f
+      adaptiveConfig.focusEffect == FocusEffectStyle.SUBTLE_SCALE -> 1.045f
       else -> 1.07f
     }
 
@@ -134,41 +138,39 @@ fun AppTileCard(
         targetValue = focusScaleTarget,
         animationSpec =
           when (adaptiveConfig.animationIntensity) {
-            AnimationIntensity.REDUCED -> tween(90)
-            AnimationIntensity.SUBTLE -> spring(dampingRatio = 0.85f, stiffness = 420f)
-            else -> spring(dampingRatio = 0.72f, stiffness = 360f)
+            AnimationIntensity.REDUCED -> tween(75)
+            AnimationIntensity.SUBTLE -> tween(110)
+            else -> spring(dampingRatio = 0.82f, stiffness = 540f)
           },
         label = "tile_scale",
       )
     }
 
-  val borderColor by
-    animateColorAsState(
-      targetValue =
-        when {
-          isReorderingThis -> ReorderAmber
-          isFocused && adaptiveConfig.focusEffect == FocusEffectStyle.HIGH_CONTRAST -> accentThemeColor
-          isFocused -> FocusRingWhite
-          else -> Color.White.copy(alpha = 0.10f)
-        },
-      label = "tile_border",
-    )
-
-  val glowColor =
+  val borderColor =
     when {
-      isReorderingThis -> ReorderAmber.copy(alpha = 0.65f)
-      isFocused && adaptiveConfig.focusEffect != FocusEffectStyle.CRISP_RING ->
-        accentThemeColor.copy(alpha = 0.65f)
-      else -> Color.Black.copy(alpha = 0.30f)
+      isReorderingThis -> ReorderAmber
+      isFocused && adaptiveConfig.focusEffect == FocusEffectStyle.HIGH_CONTRAST -> accentThemeColor
+      isFocused -> FocusRingWhite
+      else -> Color.White.copy(alpha = 0.08f)
     }
 
-  val tileShape = RoundedCornerShape(20.dp)
+  val cardBgBrush =
+    remember(graphics?.accentColor) {
+      Brush.linearGradient(
+        colors = listOf(graphics?.accentColor ?: NavyCard, Color(0xFF0A1426)),
+        start = Offset(0f, 0f),
+        end = Offset(340f, 220f),
+      )
+    }
 
   Column(
     modifier =
       modifier
         .zIndex(if (isFocused || isReorderingThis) 2f else 0f)
-        .scale(scale)
+        .graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+        }
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .onFocusChanged { focusState ->
           isFocused = focusState.isFocused
@@ -236,7 +238,7 @@ fun AppTileCard(
                   longPressJob?.cancel()
                   longPressJob =
                     scope.launch {
-                      delay(450L)
+                      delay(430L)
                       longPressTriggered = true
                       onOpenOptions()
                     }
@@ -269,31 +271,12 @@ fun AppTileCard(
         .testTag("app_tile_${app.packageName}"),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    val elevation =
-      when {
-        adaptiveConfig.animationIntensity == AnimationIntensity.NONE -> 0.dp
-        isFocused || isReorderingThis -> 18.dp
-        else -> 6.dp
-      }
-
     Box(
       modifier =
         Modifier.fillMaxWidth()
           .aspectRatio(adaptiveConfig.tileSize.aspectRatio)
-          .shadow(
-            elevation = elevation,
-            shape = tileShape,
-            ambientColor = glowColor,
-            spotColor = glowColor,
-          )
-          .clip(tileShape)
-          .background(
-            Brush.linearGradient(
-              colors = listOf(graphics?.accentColor ?: NavyCard, NavyCard),
-              start = Offset(0f, 0f),
-              end = Offset(400f, 300f),
-            )
-          )
+          .clip(TileShape)
+          .background(cardBgBrush)
           .border(
             width =
               when {
@@ -303,12 +286,13 @@ fun AppTileCard(
                 else -> 1.dp
               },
             color = borderColor,
-            shape = tileShape,
+            shape = TileShape,
           ),
       contentAlignment = Alignment.Center,
     ) {
-      val banner = graphics?.banner
-      val icon = graphics?.icon
+      val currentGraphics = graphics
+      val banner = currentGraphics?.banner
+      val icon = currentGraphics?.icon
 
       if (banner != null) {
         Image(
@@ -317,88 +301,73 @@ fun AppTileCard(
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize(),
         )
+      } else if (icon != null) {
+        Image(
+          bitmap = icon,
+          contentDescription = app.displayLabel,
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.fillMaxSize(0.50f),
+        )
       } else {
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .background(
-                Brush.verticalGradient(
-                  colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)
-                )
-              ),
-          contentAlignment = Alignment.Center,
-        ) {
-          if (icon != null) {
-            Image(
-              bitmap = icon,
-              contentDescription = app.displayLabel,
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.fillMaxSize(0.56f),
-            )
-          } else {
-            Icon(
-              imageVector = Icons.Rounded.Apps,
-              contentDescription = app.displayLabel,
-              tint = TextSecondary,
-              modifier = Modifier.size(44.dp),
-            )
-          }
-        }
-      }
-
-      if ((isFocused || isReorderingThis) &&
-        adaptiveConfig.focusEffect != FocusEffectStyle.CRISP_RING
-      ) {
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .background(
-                Brush.radialGradient(
-                  colors =
-                    listOf(
-                      (if (isReorderingThis) ReorderAmber else accentThemeColor).copy(alpha = 0.16f),
-                      Color.Transparent,
-                    )
-                )
-              )
+        Icon(
+          imageVector = Icons.Rounded.Apps,
+          contentDescription = app.displayLabel,
+          tint = TextSecondary,
+          modifier = Modifier.size(40.dp),
         )
       }
 
-      if (app.isPinned || isReorderingThis) {
+      if (isFocused && adaptiveConfig.focusEffect != FocusEffectStyle.CRISP_RING) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .background(Color.White.copy(alpha = 0.06f))
+        )
+      }
+
+      if (isReorderingThis) {
         Box(
           modifier =
             Modifier.align(Alignment.TopEnd)
               .padding(8.dp)
-              .size(24.dp)
+              .size(22.dp)
               .clip(CircleShape)
-              .background(Color.Black.copy(alpha = 0.55f)),
+              .background(ReorderAmber),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector =
-              if (isReorderingThis) Icons.Rounded.OpenWith else Icons.Rounded.PushPin,
-            contentDescription = if (isReorderingThis) "Reordering" else "Pinned",
-            tint = if (isReorderingThis) ReorderAmber else AccentGold,
-            modifier = Modifier.size(14.dp),
+            imageVector = Icons.Rounded.OpenWith,
+            contentDescription = "Reordering",
+            tint = Color.Black,
+            modifier = Modifier.size(13.dp),
           )
         }
+      } else if (app.isPinned && isFocused) {
+        Box(
+          modifier =
+            Modifier.align(Alignment.TopEnd)
+              .padding(9.dp)
+              .size(7.dp)
+              .clip(CircleShape)
+              .background(AccentGold)
+        )
       }
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(7.dp))
 
     Text(
       text = app.displayLabel,
       style =
         MaterialTheme.typography.titleMedium.copy(
-          fontSize = (15f * adaptiveConfig.typographyScale).sp
+          fontSize = (14f * adaptiveConfig.typographyScale).sp
         ),
-      fontWeight = if (isFocused || isReorderingThis) FontWeight.SemiBold else FontWeight.Medium,
+      fontWeight = if (isFocused || isReorderingThis) FontWeight.SemiBold else FontWeight.Normal,
       color =
         when {
           isReorderingThis -> ReorderAmber
           isFocused -> TextPrimary
-          else -> TextSecondary
+          else -> TextSecondary.copy(alpha = 0.70f)
         },
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

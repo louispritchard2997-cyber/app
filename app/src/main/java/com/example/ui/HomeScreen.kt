@@ -1,19 +1,24 @@
 package com.example.ui
 
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,9 +44,12 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,19 +65,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ai.ContinueWatchingItem
 import com.example.ai.InterfaceDensity
 import com.example.launcher.AiHubTab
-import com.example.launcher.AppItem
 import com.example.launcher.LauncherViewModel
 import com.example.ui.ai.AiHubOverlay
 import com.example.ui.ai.AskLouisAiOverlay
@@ -84,21 +102,61 @@ import com.example.ui.components.WallpaperPickerDialog
 import com.example.ui.components.parseSafeHexColor
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.FocusRingWhite
-import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyCardFocused
 import com.example.ui.theme.NavyDeepest
 import com.example.ui.theme.PanelBorder
 import com.example.ui.theme.PanelSurface
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+private object ContinueWatchingArtworkCache {
+  private val cache = LruCache<String, ImageBitmap>(16)
+  private val client =
+    OkHttpClient.Builder()
+      .connectTimeout(5, TimeUnit.SECONDS)
+      .readTimeout(8, TimeUnit.SECONDS)
+      .build()
+
+  fun getCached(url: String): ImageBitmap? = cache.get(url)
+
+  suspend fun load(context: android.content.Context, url: String): ImageBitmap? {
+    cache.get(url)?.let { return it }
+    return withContext(Dispatchers.IO) {
+      val bmp =
+        try {
+          if (url.startsWith("content://")) {
+            context.contentResolver.openInputStream(Uri.parse(url))?.use { stream ->
+              BitmapFactory.decodeStream(stream)
+            }
+          } else if (url.startsWith("https://") || url.startsWith("http://")) {
+            val req = Request.Builder().url(url).build()
+            client.newCall(req).execute().use { resp ->
+              if (resp.isSuccessful) {
+                resp.body?.bytes()?.let { bytes ->
+                  BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+              } else null
+            }
+          } else null
+        } catch (_: Exception) {
+          null
+        }
+      bmp?.asImageBitmap()?.also { cache.put(url, it) }
+    }
+  }
+}
 
 @Composable
 fun HomeScreen(viewModel: LauncherViewModel) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val adaptive = uiState.adaptiveConfig
-  val accentColor = parseSafeHexColor(adaptive.accentColorHex, AccentBlue)
+  val accentColor = remember(adaptive.accentColorHex) { parseSafeHexColor(adaptive.accentColorHex, AccentBlue) }
 
   val photoPickerLauncher =
     rememberLauncherForActivityResult(
@@ -176,21 +234,21 @@ fun HomeScreen(viewModel: LauncherViewModel) {
     val columnCount = if (isCompactWidth) 3 else adaptive.gridColumns.coerceIn(3, 7)
     val horizontalPadding =
       when {
-        isCompactWidth -> 18.dp
-        adaptive.density == InterfaceDensity.COMPACT -> 30.dp
+        isCompactWidth -> 16.dp
+        adaptive.density == InterfaceDensity.COMPACT -> 32.dp
         else -> 44.dp
       }
     val verticalPadding =
       when {
-        isCompactWidth -> 16.dp
-        adaptive.density == InterfaceDensity.COMPACT -> 20.dp
-        else -> 28.dp
+        isCompactWidth -> 14.dp
+        adaptive.density == InterfaceDensity.COMPACT -> 18.dp
+        else -> 24.dp
       }
     val gridSpacing =
       when {
         isCompactWidth -> 14.dp
         adaptive.density == InterfaceDensity.COMPACT -> 16.dp
-        else -> 22.dp
+        else -> 20.dp
       }
 
     WallpaperBackground(
@@ -238,7 +296,12 @@ fun HomeScreen(viewModel: LauncherViewModel) {
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Column(modifier = Modifier.weight(1f)) {
-            Text("AI Suggestion: ${suggestion.title}", style = MaterialTheme.typography.titleMedium, color = accentColor, fontWeight = FontWeight.SemiBold)
+            Text(
+              "AI Suggestion: ${suggestion.title}",
+              style = MaterialTheme.typography.titleMedium,
+              color = accentColor,
+              fontWeight = FontWeight.SemiBold,
+            )
             Text(suggestion.rationale, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,7 +318,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         }
       }
 
-      Spacer(modifier = Modifier.height(if (isCompactWidth) 14.dp else 20.dp))
+      Spacer(modifier = Modifier.height(if (isCompactWidth) 12.dp else 18.dp))
 
       if (uiState.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -270,12 +333,15 @@ fun HomeScreen(viewModel: LauncherViewModel) {
           )
         }
       } else {
-        val allVisibleMap = (uiState.pinnedApps + uiState.regularApps).associateBy { it.packageName }
+        val allVisibleMap =
+          remember(uiState.pinnedApps, uiState.regularApps) {
+            (uiState.pinnedApps + uiState.regularApps).associateBy { it.packageName }
+          }
         var assignedFirstFocus = false
 
         LazyVerticalGrid(
           columns = GridCells.Fixed(columnCount),
-          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
           horizontalArrangement = Arrangement.spacedBy(gridSpacing),
           verticalArrangement = Arrangement.spacedBy(gridSpacing),
           modifier = Modifier.fillMaxSize(),
@@ -284,14 +350,19 @@ fun HomeScreen(viewModel: LauncherViewModel) {
             when (sectionId) {
               "pinned" -> {
                 if (uiState.pinnedApps.isNotEmpty()) {
-                  item(span = { GridItemSpan(columnCount) }, key = "header_pinned") {
-                    GridSectionTitle(title = stringResource(R.string.pinned_section_title))
+                  item(
+                    span = { GridItemSpan(columnCount) },
+                    key = "header_pinned",
+                    contentType = { "header" },
+                  ) {
+                    GridSectionTitle(title = "Favorites")
                   }
                   val assignFirstHere = !assignedFirstFocus
                   if (assignFirstHere) assignedFirstFocus = true
                   itemsIndexed(
                     items = uiState.pinnedApps,
                     key = { _, app -> "pinned_${app.packageName}" },
+                    contentType = { _, _ -> "app_tile" },
                   ) { index, app ->
                     val isReorderingThis =
                       uiState.isReorderMode && uiState.reorderingPackage == app.packageName
@@ -320,13 +391,17 @@ fun HomeScreen(viewModel: LauncherViewModel) {
               }
 
               "continue_watching" -> {
+                // Only renders when real shows, episodes, or movies are present (never apps)
                 if (adaptive.showContinueWatching && uiState.continueWatching.isNotEmpty()) {
-                  item(span = { GridItemSpan(columnCount) }, key = "section_cw") {
+                  item(
+                    span = { GridItemSpan(columnCount) },
+                    key = "section_cw",
+                    contentType = { "continue_watching" },
+                  ) {
                     ContinueWatchingSection(
                       items = uiState.continueWatching,
                       accentColor = accentColor,
                       onItemClick = { item -> viewModel.launchContinueWatchingItem(item) },
-                      onAskAiClick = { viewModel.openAskLouisAi(true) },
                     )
                   }
                 }
@@ -334,12 +409,17 @@ fun HomeScreen(viewModel: LauncherViewModel) {
 
               "recent" -> {
                 if (adaptive.showRecentRow && uiState.recentApps.isNotEmpty()) {
-                  item(span = { GridItemSpan(columnCount) }, key = "header_recent") {
+                  item(
+                    span = { GridItemSpan(columnCount) },
+                    key = "header_recent",
+                    contentType = { "header" },
+                  ) {
                     GridSectionTitle(title = "Recently Used", modifier = Modifier.padding(top = 4.dp))
                   }
                   itemsIndexed(
                     items = uiState.recentApps.take(columnCount),
                     key = { _, app -> "recent_${app.packageName}" },
+                    contentType = { _, _ -> "app_tile" },
                   ) { _, app ->
                     AppTileCard(
                       app = app,
@@ -362,12 +442,17 @@ fun HomeScreen(viewModel: LauncherViewModel) {
                 adaptive.categories.forEach { cat ->
                   val catApps = cat.packageNames.mapNotNull { allVisibleMap[it] }
                   if (catApps.isNotEmpty()) {
-                    item(span = { GridItemSpan(columnCount) }, key = "header_cat_${cat.id}") {
+                    item(
+                      span = { GridItemSpan(columnCount) },
+                      key = "header_cat_${cat.id}",
+                      contentType = { "header" },
+                    ) {
                       GridSectionTitle(title = cat.title, modifier = Modifier.padding(top = 4.dp))
                     }
                     itemsIndexed(
                       items = catApps,
                       key = { _, app -> "cat_${cat.id}_${app.packageName}" },
+                      contentType = { _, _ -> "app_tile" },
                     ) { _, app ->
                       AppTileCard(
                         app = app,
@@ -390,7 +475,11 @@ fun HomeScreen(viewModel: LauncherViewModel) {
               "apps" -> {
                 if (uiState.regularApps.isNotEmpty()) {
                   if (uiState.pinnedApps.isNotEmpty()) {
-                    item(span = { GridItemSpan(columnCount) }, key = "header_all_apps") {
+                    item(
+                      span = { GridItemSpan(columnCount) },
+                      key = "header_all_apps",
+                      contentType = { "header" },
+                    ) {
                       GridSectionTitle(
                         title = stringResource(R.string.all_apps_section_title),
                         modifier = Modifier.padding(top = 6.dp),
@@ -402,6 +491,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
                   itemsIndexed(
                     items = uiState.regularApps,
                     key = { _, app -> "app_${app.packageName}" },
+                    contentType = { _, _ -> "app_tile" },
                   ) { index, app ->
                     val isReorderingThis =
                       uiState.isReorderMode && uiState.reorderingPackage == app.packageName
@@ -458,8 +548,8 @@ fun HomeScreen(viewModel: LauncherViewModel) {
 
     AnimatedVisibility(
       visible = uiState.showQuickSettings,
-      enter = fadeIn() + slideInHorizontally { it / 3 },
-      exit = fadeOut() + slideOutHorizontally { it / 3 },
+      enter = fadeIn(tween(150)) + slideInHorizontally(tween(170)) { it / 4 },
+      exit = fadeOut(tween(130)) + slideOutHorizontally(tween(150)) { it / 4 },
     ) {
       QuickSettingsPanel(
         quickSettings = uiState.quickSettings,
@@ -593,71 +683,144 @@ fun HomeScreen(viewModel: LauncherViewModel) {
 @Composable
 private fun ContinueWatchingSection(
   items: List<ContinueWatchingItem>,
-  accentColor: androidx.compose.ui.graphics.Color,
+  accentColor: Color,
   onItemClick: (ContinueWatchingItem) -> Unit,
-  onAskAiClick: () -> Unit,
 ) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      GridSectionTitle(title = "Continue Watching", modifier = Modifier.weight(1f))
-      OutlinedButton(
-        onClick = onAskAiClick,
-        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
-      ) {
-        Text("Ask What to Watch", style = MaterialTheme.typography.labelLarge)
-      }
-    }
+  val context = LocalContext.current
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    GridSectionTitle(title = "Continue Watching")
 
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyRow(
+      horizontalArrangement = Arrangement.spacedBy(18.dp),
+      contentPadding = PaddingValues(vertical = 4.dp),
+    ) {
       items(items, key = { it.id }) { item ->
         var focused by remember { mutableStateOf(false) }
+        val scale by
+          animateFloatAsState(
+            targetValue = if (focused) 1.05f else 1.0f,
+            animationSpec = tween(100),
+            label = "cw_scale",
+          )
+
+        val artUrl = item.artworkUrl
+        var artBitmap by
+          remember(artUrl) {
+            mutableStateOf<ImageBitmap?>(artUrl?.let { ContinueWatchingArtworkCache.getCached(it) })
+          }
+        LaunchedEffect(artUrl) {
+          if (artUrl != null && artBitmap == null) {
+            artBitmap = ContinueWatchingArtworkCache.load(context, artUrl)
+          }
+        }
+
+        val fallbackBg =
+          remember(accentColor) {
+            Brush.linearGradient(
+              colors = listOf(Color(0xFF142648), Color(0xFF091224)),
+              start = Offset(0f, 0f),
+              end = Offset(400f, 240f),
+            )
+          }
+
+        val scrimBrush =
+          remember {
+            Brush.verticalGradient(
+              colors = listOf(Color.Transparent, Color(0xCC040914), Color(0xF2040914))
+            )
+          }
+
         Column(
           modifier =
-            Modifier.width(240.dp)
-              .clip(RoundedCornerShape(16.dp))
-              .background(if (focused) NavyCardFocused else NavyCard)
-              .border(
-                if (focused) 2.dp else 1.dp,
-                if (focused) FocusRingWhite else PanelBorder,
-                RoundedCornerShape(16.dp),
-              )
-              .onFocusChanged { focused = it.isFocused }
-              .clickable { onItemClick(item) }
-              .padding(14.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.width(272.dp)
+              .zIndex(if (focused) 2f else 0f)
+              .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+              },
+          verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-          Text(
-            text = "${item.sourceName} · ${item.mediaType}",
-            style = MaterialTheme.typography.labelLarge,
-            color = accentColor,
-          )
-          Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = item.subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          item.progressPercent?.let { pct ->
-            Spacer(modifier = Modifier.height(4.dp))
-            LinearProgressIndicator(
-              progress = { (pct / 100f).coerceIn(0f, 1f) },
-              color = accentColor,
-              trackColor = PanelBorder,
-              modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-            )
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .height(152.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(fallbackBg)
+                .border(
+                  if (focused) 2.5.dp else 1.dp,
+                  if (focused) FocusRingWhite else Color.White.copy(alpha = 0.12f),
+                  RoundedCornerShape(18.dp),
+                )
+                .onFocusChanged { focused = it.isFocused }
+                .clickable { onItemClick(item) }
+          ) {
+            val loadedArt = artBitmap
+            if (loadedArt != null) {
+              Image(
+                bitmap = loadedArt,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+              )
+            }
+
+            Box(modifier = Modifier.fillMaxSize().background(scrimBrush))
+
+            Row(
+              modifier =
+                Modifier.align(Alignment.TopStart)
+                  .padding(12.dp)
+                  .clip(CircleShape)
+                  .background(Color.Black.copy(alpha = 0.55f))
+                  .padding(horizontal = 9.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = FocusRingWhite,
+                modifier = Modifier.size(14.dp),
+              )
+              Spacer(modifier = Modifier.width(3.dp))
+              Text(
+                text = "${item.sourceName} · ${item.mediaType}",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                color = FocusRingWhite,
+              )
+            }
+
+            Column(
+              modifier =
+                Modifier.align(Alignment.BottomStart)
+                  .fillMaxWidth()
+                  .padding(horizontal = 14.dp, vertical = 12.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = item.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              item.progressPercent?.let { pct ->
+                Spacer(modifier = Modifier.height(2.dp))
+                LinearProgressIndicator(
+                  progress = { (pct / 100f).coerceIn(0f, 1f) },
+                  color = FocusRingWhite,
+                  trackColor = Color.White.copy(alpha = 0.25f),
+                  modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                )
+              }
+            }
           }
         }
       }
@@ -672,9 +835,13 @@ private fun GridSectionTitle(
 ) {
   Text(
     text = title,
-    style = MaterialTheme.typography.titleLarge,
+    style =
+      MaterialTheme.typography.titleMedium.copy(
+        fontSize = 15.sp,
+        letterSpacing = 0.3.sp,
+      ),
     fontWeight = FontWeight.SemiBold,
-    color = TextPrimary.copy(alpha = 0.88f),
-    modifier = modifier.padding(start = 2.dp, bottom = 2.dp),
+    color = TextPrimary.copy(alpha = 0.86f),
+    modifier = modifier.padding(start = 4.dp, bottom = 2.dp),
   )
 }

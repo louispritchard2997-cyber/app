@@ -263,4 +263,31 @@ class ExampleRobolectricTest {
     assertTrue(storage.getDashboards().size >= 9)
     assertFalse(storage.isCompanionEnabled())
   }
+
+  @Test
+  fun `continue watching never emits app shortcuts when no media playback source is connected`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val storage = com.example.ai.AiStorage(context)
+    val vault = com.example.ai.CredentialVault(context)
+    val client = com.example.ai.AiClient(storage, vault)
+    val repo = com.example.ai.ContinueWatchingRepository(context, storage, vault, client)
+
+    storage.recordAppLaunch("com.netflix.ninja")
+    val apps =
+      listOf(
+        com.example.launcher.AppItem(
+          packageName = "com.netflix.ninja",
+          activityName = ".MainActivity",
+          originalLabel = "Netflix",
+          displayLabel = "Netflix",
+          isPinned = true,
+          isHidden = false,
+          isLeanback = true,
+          isSideloaded = false,
+        )
+      )
+
+    val items = kotlinx.coroutines.runBlocking { repo.loadVerifiedItems(emptyList(), apps) }
+    assertTrue(items.none { it.mediaType.equals("App", ignoreCase = true) })
+  }
 }

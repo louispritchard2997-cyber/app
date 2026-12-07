@@ -169,6 +169,21 @@ class PluginManager(
               else "Kodi returned HTTP ${resp.code}"
             }
           }
+          "jellyfin" -> {
+            val check = UrlPolicy.validateEndpoint(plugin.endpoint, allowLocalHttp = true)
+            if (check is UrlPolicy.Result.Invalid) return@withContext check.reason
+            val token = vault.getSecret(CredentialVault.pluginSecretSlot("jellyfin"))
+            if (token.isBlank()) return@withContext "Enter your Jellyfin API key first"
+            val req =
+              Request.Builder()
+                .url("${(check as UrlPolicy.Result.Valid).normalizedUrl}/System/Info")
+                .addHeader("X-Emby-Token", token)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+              if (resp.isSuccessful) "Connected to Jellyfin server"
+              else "Jellyfin returned HTTP ${resp.code}"
+            }
+          }
           "trakt" -> {
             val clientId = plugin.secondaryFieldValue.trim()
             if (clientId.isBlank()) return@withContext "Enter Trakt Client ID first"
@@ -302,12 +317,23 @@ class PluginManager(
         id = "kodi",
         name = "Kodi JSON-RPC",
         category = PluginCategory.MEDIA,
-        description = "Queries in-progress series from a local Kodi instance.",
+        description = "Queries in-progress series and movies from a local Kodi instance.",
         enabled = false,
         endpoint = "http://192.168.0.10:8080",
         secondaryFieldLabel = "Instance Name",
         secondaryFieldValue = "Living Room Kodi",
         permissionsInfo = "Local LAN HTTP JSON-RPC.",
+      ),
+      PluginConfig(
+        id = "jellyfin",
+        name = "Jellyfin Media Server",
+        category = PluginCategory.MEDIA,
+        description = "Shows resumable movies and TV episodes from your Jellyfin server.",
+        enabled = false,
+        endpoint = "http://192.168.0.10:8096",
+        secondaryFieldLabel = "Server Label",
+        secondaryFieldValue = "Home Jellyfin",
+        permissionsInfo = "LAN/HTTPS access using Jellyfin API key.",
       ),
       PluginConfig(
         id = "trakt",

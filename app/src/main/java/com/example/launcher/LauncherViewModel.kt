@@ -48,7 +48,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   private val repository = AppRepository(application, prefs)
   private val aiClient = AiClient(aiStorage, credentialVault)
   private val localEngine = LocalIntelligenceEngine(application, aiStorage)
-  private val continueWatchingRepo = ContinueWatchingRepository(aiStorage, credentialVault, aiClient)
+  private val continueWatchingRepo =
+    ContinueWatchingRepository(application, aiStorage, credentialVault, aiClient)
   private val pluginManager = PluginManager(aiStorage, credentialVault)
   private val companionServer =
     CompanionServer(aiStorage.getCompanionPort(), credentialVault, this)
@@ -56,6 +57,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   private val undoStack = ArrayDeque<AdaptiveUiConfig>()
   private val redoStack = ArrayDeque<AdaptiveUiConfig>()
   private var lastAutoEvalMs = 0L
+  private var lastContinueWatchingRefreshMs = 0L
 
   private val _uiState =
     MutableStateFlow(
@@ -116,6 +118,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
           hasCustomWallpaperFile = prefs.hasCustomWallpaper(),
         )
       }
+      iconCache.prewarm(bundle.pinnedApps + orderedRegular, limit = 24)
       refreshContinueWatching()
     }
   }
@@ -150,7 +153,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  fun refreshContinueWatching() {
+  fun refreshContinueWatching(throttled: Boolean = false) {
+    val now = System.currentTimeMillis()
+    if (throttled && (now - lastContinueWatchingRefreshMs) < 20_000L) return
+    lastContinueWatchingRefreshMs = now
     viewModelScope.launch(Dispatchers.IO) {
       val state = _uiState.value
       val items =
@@ -166,16 +172,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val launched = repository.launchApp(app)
     if (launched) {
       aiStorage.recordAppLaunch(app.packageName)
-      refreshApps()
     } else {
       postStatus("Unable to open ${app.displayLabel}")
     }
   }
 
   fun launchContinueWatchingItem(item: ContinueWatchingItem) {
-    if (!item.deepLinkUri.isNullOrBlank()) {
-      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.deepLinkUri))
-      if (repository.tryStartActivity(intent)) return
+    val deepLink = item.deepLinkUri
+    if (!deepLink.isNullOrBlank()) {
+      val intent =
+        try {
+          if (deepLink.startsWith("intent:", ignoreCase = true)) {
+            Intent.parseUri(deepLink, Intent.URI_INTENT_SCHEME).apply {
+              component = null
+              selector = null
+              addCategory(Intent.CATEGORY_BROWSABLE)
+              if (!item.targetPackage.isNullOrBlank()) `package` = item.targetPackage
+            }
+          } else {
+            Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
+              if (!item.targetPackage.isNullOrBlank()) `package` = item.targetPackage
+            }
+          }
+        } catch (_: Exception) {
+          null
+        }
+      if (intent != null && repository.tryStartActivity(intent)) return
     }
     val pkg = item.targetPackage
     if (pkg != null) {
@@ -188,7 +210,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return
       }
     }
-    postStatus("Install or configure ${item.sourceName} app to launch directly")
+    postStatus("Install or open ${item.sourceName} to resume playback")
   }
 
   fun openAppOptions(app: AppItem) {
