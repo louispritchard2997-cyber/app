@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +43,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -51,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ai.WeatherSnapshot
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.FocusGlowIce
 import com.example.ui.theme.FocusRingWhite
@@ -68,12 +73,19 @@ import kotlinx.coroutines.delay
 @Composable
 fun TopBar(
   use24HourClock: Boolean,
+  showClock: Boolean,
   isReorderMode: Boolean,
   isCompactWidth: Boolean,
+  activeDashboardName: String,
+  accentColorHex: String,
+  weather: WeatherSnapshot?,
+  onOpenAskAi: () -> Unit,
+  onOpenDashboards: () -> Unit,
   onOpenQuickSettings: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  val accentColor = parseSafeHexColor(accentColorHex, AccentBlue)
 
   LaunchedEffect(Unit) {
     while (true) {
@@ -103,15 +115,15 @@ fun TopBar(
           Modifier.size(38.dp)
             .clip(RoundedCornerShape(11.dp))
             .background(
-              Brush.linearGradient(listOf(AccentBlue.copy(alpha = 0.28f), NavyCard))
+              Brush.linearGradient(listOf(accentColor.copy(alpha = 0.30f), NavyCard))
             )
-            .border(1.dp, FocusGlowIce.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+            .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = Icons.Rounded.LiveTv,
           contentDescription = stringResource(R.string.app_name),
-          tint = FocusGlowIce,
+          tint = accentColor,
           modifier = Modifier.size(22.dp),
         )
       }
@@ -127,15 +139,15 @@ fun TopBar(
           Text(
             text =
               if (isReorderMode) stringResource(R.string.reorder_hint)
-              else stringResource(R.string.remote_hint),
+              else "$activeDashboardName · Hold OK for options",
             style = MaterialTheme.typography.bodyMedium,
-            color = if (isReorderMode) ReorderAmber else TextSecondary.copy(alpha = 0.78f),
+            color = if (isReorderMode) ReorderAmber else TextSecondary.copy(alpha = 0.80f),
           )
         }
       }
 
       if (isReorderMode && !isCompactWidth) {
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Row(
           modifier =
             Modifier.clip(CircleShape)
@@ -162,60 +174,116 @@ fun TopBar(
 
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 12.dp else 20.dp),
+      horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 8.dp else 12.dp),
     ) {
-      SettingsPillButton(
+      if (weather != null && !isCompactWidth) {
+        Row(
+          modifier =
+            Modifier.clip(CircleShape)
+              .background(NavyCard.copy(alpha = 0.65f))
+              .border(1.dp, PanelBorder, CircleShape)
+              .padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.WbSunny,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = "${weather.temperatureC.toInt()}°C · ${weather.conditionLabel}",
+            style = MaterialTheme.typography.labelLarge,
+            color = TextPrimary,
+          )
+        }
+      }
+
+      TopActionPillButton(
+        icon = Icons.Rounded.AutoAwesome,
+        label = "Ask AI",
         compact = isCompactWidth,
-        onClick = onOpenQuickSettings,
+        accentColor = accentColor,
+        onClick = onOpenAskAi,
+        modifier = Modifier.testTag("ask_ai_button"),
       )
 
-      Column(horizontalAlignment = Alignment.End) {
-        Text(
-          text = timeText,
-          style =
-            MaterialTheme.typography.headlineMedium.copy(
-              fontSize = if (isCompactWidth) 20.sp else 26.sp,
-              fontFeatureSettings = "tnum",
-            ),
-          color = TextPrimary,
-          fontWeight = FontWeight.Medium,
+      if (!isCompactWidth) {
+        TopActionPillButton(
+          icon = Icons.Rounded.Dashboard,
+          label = "Modes",
+          compact = false,
+          accentColor = accentColor,
+          onClick = onOpenDashboards,
+          modifier = Modifier.testTag("dashboards_button"),
         )
-        Text(
-          text = dateText,
-          style = MaterialTheme.typography.bodyMedium,
-          color = TextSecondary,
-        )
+      }
+
+      TopActionPillButton(
+        icon = Icons.Rounded.Settings,
+        label = "Settings",
+        compact = isCompactWidth,
+        accentColor = accentColor,
+        onClick = onOpenQuickSettings,
+        modifier = Modifier.testTag("settings_button"),
+      )
+
+      if (showClock) {
+        Spacer(modifier = Modifier.width(4.dp))
+        Column(horizontalAlignment = Alignment.End) {
+          Text(
+            text = timeText,
+            style =
+              MaterialTheme.typography.headlineMedium.copy(
+                fontSize = if (isCompactWidth) 19.sp else 25.sp,
+                fontFeatureSettings = "tnum",
+              ),
+            color = TextPrimary,
+            fontWeight = FontWeight.Medium,
+          )
+          Text(
+            text = dateText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary,
+          )
+        }
       }
     }
   }
 }
 
 @Composable
-private fun SettingsPillButton(
+private fun TopActionPillButton(
+  icon: ImageVector,
+  label: String,
   compact: Boolean,
+  accentColor: Color,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   var isFocused by remember { mutableStateOf(false) }
   val scale by
     animateFloatAsState(
-      targetValue = if (isFocused) 1.08f else 1.0f,
+      targetValue = if (isFocused) 1.07f else 1.0f,
       animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
-      label = "settings_btn_scale",
+      label = "top_btn_scale",
     )
   val bgColor by
     animateColorAsState(
       targetValue = if (isFocused) NavyCardFocused else NavyCard.copy(alpha = 0.75f),
-      label = "settings_btn_bg",
+      label = "top_btn_bg",
     )
   val borderColor by
     animateColorAsState(
       targetValue = if (isFocused) FocusRingWhite else PanelBorder,
-      label = "settings_btn_border",
+      label = "top_btn_border",
     )
 
   Row(
     modifier =
-      Modifier.scale(scale)
+      modifier
+        .scale(scale)
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .clip(CircleShape)
         .background(bgColor)
@@ -225,7 +293,9 @@ private fun SettingsPillButton(
         .onPreviewKeyEvent { event ->
           if (
             event.type == KeyEventType.KeyUp &&
-              (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+              (event.key == Key.DirectionCenter ||
+                event.key == Key.Enter ||
+                event.key == Key.NumPadEnter)
           ) {
             onClick()
             true
@@ -234,20 +304,19 @@ private fun SettingsPillButton(
           }
         }
         .clickable(onClick = onClick)
-        .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 10.dp)
-        .testTag("settings_button"),
+        .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Icon(
-      imageVector = Icons.Rounded.Settings,
-      contentDescription = stringResource(R.string.quick_settings_title),
-      tint = if (isFocused) Color.White else TextSecondary,
-      modifier = Modifier.size(20.dp),
+      imageVector = icon,
+      contentDescription = label,
+      tint = if (isFocused) Color.White else accentColor,
+      modifier = Modifier.size(19.dp),
     )
     if (!compact) {
-      Spacer(modifier = Modifier.width(8.dp))
+      Spacer(modifier = Modifier.width(7.dp))
       Text(
-        text = "Settings",
+        text = label,
         style = MaterialTheme.typography.labelLarge,
         color = if (isFocused) Color.White else TextPrimary,
       )

@@ -4,13 +4,13 @@ import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.ai.AdaptiveUiConfig
+import com.example.ai.AnimationIntensity
+import com.example.ai.FocusEffectStyle
 import com.example.launcher.AppIconCache
 import com.example.launcher.AppItem
 import com.example.launcher.CachedAppGraphics
@@ -80,6 +84,7 @@ fun AppTileCard(
   app: AppItem,
   iconCache: AppIconCache,
   columnCount: Int,
+  adaptiveConfig: AdaptiveUiConfig,
   isReorderMode: Boolean,
   isReorderingThis: Boolean,
   focusRequester: FocusRequester? = null,
@@ -94,6 +99,8 @@ fun AppTileCard(
   val scope = rememberCoroutineScope()
   var longPressJob by remember { mutableStateOf<Job?>(null) }
   var longPressTriggered by remember { mutableStateOf(false) }
+
+  val accentThemeColor = parseSafeHexColor(adaptiveConfig.accentColorHex, FocusGlowIce)
 
   val graphics by
     produceState<CachedAppGraphics?>(
@@ -110,25 +117,37 @@ fun AppTileCard(
     }
   }
 
-  val targetScale =
+  val focusScaleTarget =
     when {
       isReorderingThis -> 1.10f
-      isFocused -> 1.07f
-      else -> 1.0f
+      !isFocused -> 1.0f
+      adaptiveConfig.focusEffect == FocusEffectStyle.CRISP_RING -> 1.02f
+      adaptiveConfig.focusEffect == FocusEffectStyle.SUBTLE_SCALE -> 1.04f
+      else -> 1.07f
     }
 
   val scale by
-    animateFloatAsState(
-      targetValue = targetScale,
-      animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
-      label = "tile_scale",
-    )
+    if (adaptiveConfig.animationIntensity == AnimationIntensity.NONE) {
+      remember(focusScaleTarget) { mutableStateOf(focusScaleTarget) }
+    } else {
+      animateFloatAsState(
+        targetValue = focusScaleTarget,
+        animationSpec =
+          when (adaptiveConfig.animationIntensity) {
+            AnimationIntensity.REDUCED -> tween(90)
+            AnimationIntensity.SUBTLE -> spring(dampingRatio = 0.85f, stiffness = 420f)
+            else -> spring(dampingRatio = 0.72f, stiffness = 360f)
+          },
+        label = "tile_scale",
+      )
+    }
 
   val borderColor by
     animateColorAsState(
       targetValue =
         when {
           isReorderingThis -> ReorderAmber
+          isFocused && adaptiveConfig.focusEffect == FocusEffectStyle.HIGH_CONTRAST -> accentThemeColor
           isFocused -> FocusRingWhite
           else -> Color.White.copy(alpha = 0.10f)
         },
@@ -138,8 +157,9 @@ fun AppTileCard(
   val glowColor =
     when {
       isReorderingThis -> ReorderAmber.copy(alpha = 0.65f)
-      isFocused -> FocusGlowIce.copy(alpha = 0.65f)
-      else -> Color.Black.copy(alpha = 0.35f)
+      isFocused && adaptiveConfig.focusEffect != FocusEffectStyle.CRISP_RING ->
+        accentThemeColor.copy(alpha = 0.65f)
+      else -> Color.Black.copy(alpha = 0.30f)
     }
 
   val tileShape = RoundedCornerShape(20.dp)
@@ -243,20 +263,25 @@ fun AppTileCard(
           }
         }
         .combinedClickable(
-          onClick = {
-            if (isReorderingThis) onFinishReorder() else onLaunch()
-          },
+          onClick = { if (isReorderingThis) onFinishReorder() else onLaunch() },
           onLongClick = onOpenOptions,
         )
         .testTag("app_tile_${app.packageName}"),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
+    val elevation =
+      when {
+        adaptiveConfig.animationIntensity == AnimationIntensity.NONE -> 0.dp
+        isFocused || isReorderingThis -> 18.dp
+        else -> 6.dp
+      }
+
     Box(
       modifier =
         Modifier.fillMaxWidth()
-          .aspectRatio(16f / 10f)
+          .aspectRatio(adaptiveConfig.tileSize.aspectRatio)
           .shadow(
-            elevation = if (isFocused || isReorderingThis) 20.dp else 6.dp,
+            elevation = elevation,
             shape = tileShape,
             ambientColor = glowColor,
             spotColor = glowColor,
@@ -264,17 +289,19 @@ fun AppTileCard(
           .clip(tileShape)
           .background(
             Brush.linearGradient(
-              colors =
-                listOf(
-                  graphics?.accentColor ?: NavyCard,
-                  NavyCard,
-                ),
+              colors = listOf(graphics?.accentColor ?: NavyCard, NavyCard),
               start = Offset(0f, 0f),
               end = Offset(400f, 300f),
             )
           )
           .border(
-            width = if (isFocused || isReorderingThis) 2.5.dp else 1.dp,
+            width =
+              when {
+                isReorderingThis -> 2.5.dp
+                isFocused && adaptiveConfig.focusEffect == FocusEffectStyle.HIGH_CONTRAST -> 3.dp
+                isFocused -> 2.5.dp
+                else -> 1.dp
+              },
             color = borderColor,
             shape = tileShape,
           ),
@@ -291,7 +318,6 @@ fun AppTileCard(
           modifier = Modifier.fillMaxSize(),
         )
       } else {
-        // Subtle Apple TV-style specular sheen on icon cards
         Box(
           modifier =
             Modifier.fillMaxSize()
@@ -320,8 +346,9 @@ fun AppTileCard(
         }
       }
 
-      // Subtle focus highlight sheen
-      if (isFocused || isReorderingThis) {
+      if ((isFocused || isReorderingThis) &&
+        adaptiveConfig.focusEffect != FocusEffectStyle.CRISP_RING
+      ) {
         Box(
           modifier =
             Modifier.fillMaxSize()
@@ -329,7 +356,7 @@ fun AppTileCard(
                 Brush.radialGradient(
                   colors =
                     listOf(
-                      (if (isReorderingThis) ReorderAmber else FocusGlowIce).copy(alpha = 0.16f),
+                      (if (isReorderingThis) ReorderAmber else accentThemeColor).copy(alpha = 0.16f),
                       Color.Transparent,
                     )
                 )
@@ -362,7 +389,10 @@ fun AppTileCard(
 
     Text(
       text = app.displayLabel,
-      style = MaterialTheme.typography.titleMedium,
+      style =
+        MaterialTheme.typography.titleMedium.copy(
+          fontSize = (15f * adaptiveConfig.typographyScale).sp
+        ),
       fontWeight = if (isFocused || isReorderingThis) FontWeight.SemiBold else FontWeight.Medium,
       color =
         when {

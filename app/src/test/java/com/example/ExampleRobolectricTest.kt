@@ -127,4 +127,140 @@ class ExampleRobolectricTest {
     assertEquals(1, bundle.hiddenApps.size)
     assertEquals(hiddenPkg, bundle.hiddenApps.first().packageName)
   }
+
+  @Test
+  fun `config validator sanitizes colors, bounds, and unknown packages`() {
+    val installed = setOf("com.netflix.ninja", "org.xbmc.kodi")
+    val raw =
+      """
+      ```json
+      {
+        "themeName": "Cinema Gold",
+        "layoutStyle": "cinema_hero",
+        "gridColumns": 99,
+        "backgroundPrimaryHex": "not-a-hex",
+        "backgroundSecondaryHex": "#1A140A",
+        "accentColorHex": "#e8b94b",
+        "prioritizedPackages": ["com.netflix.ninja", "com.fake.malware"],
+        "sectionOrder": ["pinned", "invalid_section", "apps"]
+      }
+      ```
+      """.trimIndent()
+
+    val validated = com.example.ai.ConfigValidator.parseAndValidate(raw, installed)
+    assertEquals("Cinema Gold", validated.themeName)
+    assertEquals(com.example.ai.HomeLayoutStyle.CINEMA_HERO, validated.layoutStyle)
+    assertEquals(7, validated.gridColumns)
+    assertEquals("#030916", validated.backgroundPrimaryHex)
+    assertEquals("#1A140A", validated.backgroundSecondaryHex)
+    assertEquals("#E8B94B", validated.accentColorHex)
+    assertEquals(listOf("com.netflix.ninja"), validated.prioritizedPackages)
+    assertTrue("invalid_section" !in validated.sectionOrder)
+
+    val malformed = com.example.ai.ConfigValidator.parseAndValidate("not json at all", installed)
+    assertEquals("Apple TV Navy", malformed.themeName)
+  }
+
+  @Test
+  fun `url policy enforces https for remote endpoints and allows local http only when permitted`() {
+    assertTrue(
+      com.example.ai.UrlPolicy.validateEndpoint("https://api.openai.com/v1/responses", false)
+        is com.example.ai.UrlPolicy.Result.Valid
+    )
+    assertTrue(
+      com.example.ai.UrlPolicy.validateEndpoint("http://api.openai.com/v1/responses", false)
+        is com.example.ai.UrlPolicy.Result.Invalid
+    )
+    assertTrue(
+      com.example.ai.UrlPolicy.validateEndpoint("http://169.254.169.254/latest/meta-data", true)
+        is com.example.ai.UrlPolicy.Result.Invalid
+    )
+    assertTrue(
+      com.example.ai.UrlPolicy.validateEndpoint("http://192.168.1.50:11434", true)
+        is com.example.ai.UrlPolicy.Result.Valid
+    )
+    assertTrue(
+      com.example.ai.UrlPolicy.validateEndpoint("http://localhost:11434/", true)
+        is com.example.ai.UrlPolicy.Result.Valid
+    )
+  }
+
+  @Test
+  fun `local intelligence engine interprets natural language themes and speed instructions`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val storage = com.example.ai.AiStorage(context)
+    val engine = com.example.ai.LocalIntelligenceEngine(context, storage)
+    val apps =
+      listOf(
+        com.example.launcher.AppItem(
+          packageName = "com.netflix.ninja",
+          activityName = ".MainActivity",
+          originalLabel = "Netflix",
+          displayLabel = "Netflix",
+          isPinned = false,
+          isHidden = false,
+          isLeanback = true,
+          isSideloaded = false,
+        ),
+        com.example.launcher.AppItem(
+          packageName = "com.dazn",
+          activityName = ".MainActivity",
+          originalLabel = "DAZN Sports",
+          displayLabel = "DAZN Sports",
+          isPinned = false,
+          isHidden = false,
+          isLeanback = true,
+          isSideloaded = false,
+        ),
+      )
+
+    val gold =
+      engine.interpretPromptLocally(
+        "Give me a cinematic black and gold theme with larger icons",
+        com.example.ai.AdaptiveUiConfig(),
+        apps,
+      )
+    assertEquals("#050507", gold.backgroundPrimaryHex)
+    assertEquals("#E8B94B", gold.accentColorHex)
+    assertEquals(4, gold.gridColumns)
+    assertEquals(com.example.ai.TileSizePreset.LARGE, gold.tileSize)
+
+    val fast =
+      engine.interpretPromptLocally(
+        "Make everything faster and remove unnecessary animations",
+        com.example.ai.AdaptiveUiConfig(),
+        apps,
+      )
+    assertEquals(com.example.ai.AnimationIntensity.NONE, fast.animationIntensity)
+    assertEquals(com.example.ai.PerformanceProfile.LITE_FIRESTICK, fast.performanceProfile)
+  }
+
+  @Test
+  fun `ai storage persists settings dashboards memory and backup restore`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val storage = com.example.ai.AiStorage(context)
+    storage.emergencyResetAll()
+
+    val first = com.example.ai.AdaptiveUiConfig(themeName = "First Theme", gridColumns = 5)
+    val second = com.example.ai.AdaptiveUiConfig(themeName = "Second Theme", gridColumns = 4)
+    storage.saveActiveUiConfig(first, saveBackup = true)
+    storage.saveActiveUiConfig(second, saveBackup = true)
+
+    assertEquals("Second Theme", storage.getActiveUiConfig().themeName)
+    val restored = storage.restoreBackupUiConfig()
+    assertEquals("First Theme", restored.themeName)
+
+    storage.saveMemory(
+      com.example.ai.AiMemoryData(
+        favouriteApps = listOf("com.netflix.ninja"),
+        favouriteGenres = listOf("Sci-Fi", "Football"),
+      )
+    )
+    assertTrue(storage.exportMemoryJson().contains("Sci-Fi"))
+    storage.clearMemory()
+    assertTrue(storage.getMemory().favouriteGenres.isEmpty())
+
+    assertTrue(storage.getDashboards().size >= 9)
+    assertFalse(storage.isCompanionEnabled())
+  }
 }

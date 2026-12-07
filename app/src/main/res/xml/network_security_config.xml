@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Cleartext HTTP allowed strictly so local LAN Ollama/Home Assistant/Companion can operate;
+         remote cloud endpoints enforce HTTPS in UrlPolicy.kt -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

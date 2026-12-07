@@ -20,9 +20,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -49,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.launcher.AiHubTab
 import com.example.launcher.QuickSettingAction
 import com.example.launcher.QuickSettingIcon
 import com.example.launcher.WallpaperOption
@@ -66,7 +69,10 @@ fun QuickSettingsPanel(
   wallpaperOption: WallpaperOption,
   use24HourClock: Boolean,
   launchOnBoot: Boolean,
+  aiEnabled: Boolean,
   onExecuteQuickSetting: (QuickSettingAction) -> Unit,
+  onOpenAskAi: () -> Unit,
+  onOpenAiHub: (AiHubTab) -> Unit,
   onOpenWallpaperDialog: () -> Unit,
   onOpenHiddenAppsDialog: () -> Unit,
   onToggle24HourClock: () -> Unit,
@@ -113,44 +119,60 @@ fun QuickSettingsPanel(
             fontWeight = FontWeight.SemiBold,
           )
           Text(
-            text = "Louis TV v1.0 · Offline",
+            text = "Louis TV v1.0 · Intelligence",
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(14.dp))
 
       LazyColumn(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
+        item {
+          SectionHeader("Louis TV Intelligence")
+        }
+        item {
+          OptionRow(
+            icon = Icons.Rounded.AutoAwesome,
+            title = "Ask Louis AI",
+            subtitle = "Customize theme, layout & Continue Watching",
+            onClick = onOpenAskAi,
+            modifier = Modifier.focusRequester(firstFocus).testTag("qs_ask_ai"),
+          )
+        }
+        item {
+          OptionRow(
+            icon = Icons.Rounded.Psychology,
+            title = "AI Hub, Plugins & Companion",
+            subtitle = "Providers, Dashboards, Performance, Memory",
+            trailingText = if (aiEnabled) "On" else "Local",
+            onClick = { onOpenAiHub(AiHubTab.AI_CONFIG) },
+            modifier = Modifier.testTag("qs_ai_hub"),
+          )
+        }
+
         if (quickSettings.isNotEmpty()) {
           item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = PanelBorder)
             SectionHeader("Device Shortcuts")
           }
-          itemsIndexed(quickSettings, key = { _, item -> item.id }) { index, action ->
+          itemsIndexed(quickSettings, key = { _, item -> item.id }) { _, action ->
             OptionRow(
               icon = iconForQuickSetting(action.icon),
               title = action.title,
               subtitle = action.subtitle,
               onClick = { onExecuteQuickSetting(action) },
-              modifier =
-                if (index == 0) {
-                  Modifier.focusRequester(firstFocus).testTag("qs_${action.id}")
-                } else {
-                  Modifier.testTag("qs_${action.id}")
-                },
+              modifier = Modifier.testTag("qs_${action.id}"),
             )
           }
         }
 
         item {
-          HorizontalDivider(
-            modifier = Modifier.padding(vertical = 8.dp),
-            color = PanelBorder,
-          )
+          HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = PanelBorder)
           SectionHeader(stringResource(R.string.launcher_settings_title))
         }
 
@@ -161,12 +183,7 @@ fun QuickSettingsPanel(
             subtitle = "Background theme & custom photo",
             trailingText = wallpaperOption.label,
             onClick = onOpenWallpaperDialog,
-            modifier =
-              if (quickSettings.isEmpty()) {
-                Modifier.focusRequester(firstFocus).testTag("ls_wallpaper")
-              } else {
-                Modifier.testTag("ls_wallpaper")
-              },
+            modifier = Modifier.testTag("ls_wallpaper"),
           )
         }
 

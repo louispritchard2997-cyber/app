@@ -68,7 +68,9 @@ class MainActivity : ComponentActivity() {
           state.renamingApp == null &&
           !state.showHiddenAppsDialog &&
           !state.showWallpaperDialog &&
-          !state.showVpnChooserDialog
+          !state.showVpnChooserDialog &&
+          !state.showAskLouisAi &&
+          !state.showAiHub
       ) {
         viewModel.toggleQuickSettings()
         return true

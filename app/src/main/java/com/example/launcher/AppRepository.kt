@@ -1,5 +1,6 @@
 package com.example.launcher
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -388,6 +389,7 @@ class AppRepository(
     }
   }
 
+  @SuppressLint("MissingPermission")
   fun rebootDevice(): Boolean {
     if (!hasRebootPermission()) return false
     return try {
