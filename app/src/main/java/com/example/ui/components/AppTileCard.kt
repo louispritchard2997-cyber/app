@@ -2,14 +2,12 @@ package com.example.ui.components
 
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +73,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val TileShape = RoundedCornerShape(18.dp)
+private val DefaultTileBrush =
+  Brush.linearGradient(
+    colors = listOf(NavyCard, Color(0xFF0A1426)),
+    start = Offset(0f, 0f),
+    end = Offset(340f, 220f),
+  )
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -86,8 +90,8 @@ fun AppTileCard(
   isReorderMode: Boolean,
   isReorderingThis: Boolean,
   focusRequester: FocusRequester? = null,
-  onLaunch: () -> Unit,
-  onOpenOptions: () -> Unit,
+  onLaunch: (AppItem) -> Unit,
+  onOpenOptions: (AppItem) -> Unit,
   onReorderMove: (Int) -> Unit,
   onFinishReorder: () -> Unit,
   onOpenQuickSettings: () -> Unit,
@@ -130,20 +134,23 @@ fun AppTileCard(
       else -> 1.07f
     }
 
-  val scale by
-    if (adaptiveConfig.animationIntensity == AnimationIntensity.NONE) {
-      remember(focusScaleTarget) { mutableStateOf(focusScaleTarget) }
+  val scale =
+    if (
+      adaptiveConfig.animationIntensity == AnimationIntensity.NONE ||
+        adaptiveConfig.animationIntensity == AnimationIntensity.REDUCED
+    ) {
+      focusScaleTarget
     } else {
       animateFloatAsState(
         targetValue = focusScaleTarget,
         animationSpec =
-          when (adaptiveConfig.animationIntensity) {
-            AnimationIntensity.REDUCED -> tween(75)
-            AnimationIntensity.SUBTLE -> tween(110)
-            else -> spring(dampingRatio = 0.82f, stiffness = 540f)
+          if (adaptiveConfig.animationIntensity == AnimationIntensity.SUBTLE) {
+            tween(durationMillis = 75)
+          } else {
+            tween(durationMillis = 105)
           },
         label = "tile_scale",
-      )
+      ).value
     }
 
   val borderColor =
@@ -156,11 +163,16 @@ fun AppTileCard(
 
   val cardBgBrush =
     remember(graphics?.accentColor) {
-      Brush.linearGradient(
-        colors = listOf(graphics?.accentColor ?: NavyCard, Color(0xFF0A1426)),
-        start = Offset(0f, 0f),
-        end = Offset(340f, 220f),
-      )
+      val accent = graphics?.accentColor
+      if (accent == null || accent == NavyCard) {
+        DefaultTileBrush
+      } else {
+        Brush.linearGradient(
+          colors = listOf(accent, Color(0xFF0A1426)),
+          start = Offset(0f, 0f),
+          end = Offset(340f, 220f),
+        )
+      }
     }
 
   Column(
@@ -179,7 +191,6 @@ fun AppTileCard(
             longPressJob = null
           }
         }
-        .focusable()
         .onPreviewKeyEvent { keyEvent ->
           val native = keyEvent.nativeKeyEvent
           val keyCode = native.keyCode
@@ -240,12 +251,12 @@ fun AppTileCard(
                     scope.launch {
                       delay(430L)
                       longPressTriggered = true
-                      onOpenOptions()
+                      onOpenOptions(app)
                     }
                 } else if (native.isLongPress && !longPressTriggered) {
                   longPressTriggered = true
                   longPressJob?.cancel()
-                  onOpenOptions()
+                  onOpenOptions(app)
                 }
                 true
               }
@@ -253,7 +264,7 @@ fun AppTileCard(
                 longPressJob?.cancel()
                 longPressJob = null
                 if (!longPressTriggered && !isReorderMode) {
-                  onLaunch()
+                  onLaunch(app)
                 }
                 longPressTriggered = false
                 true
@@ -265,8 +276,8 @@ fun AppTileCard(
           }
         }
         .combinedClickable(
-          onClick = { if (isReorderingThis) onFinishReorder() else onLaunch() },
-          onLongClick = onOpenOptions,
+          onClick = { if (isReorderingThis) onFinishReorder() else onLaunch(app) },
+          onLongClick = { onOpenOptions(app) },
         )
         .testTag("app_tile_${app.packageName}"),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -314,14 +325,6 @@ fun AppTileCard(
           contentDescription = app.displayLabel,
           tint = TextSecondary,
           modifier = Modifier.size(40.dp),
-        )
-      }
-
-      if (isFocused && adaptiveConfig.focusEffect != FocusEffectStyle.CRISP_RING) {
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .background(Color.White.copy(alpha = 0.06f))
         )
       }
 

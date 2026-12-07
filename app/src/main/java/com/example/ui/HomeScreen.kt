@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
@@ -9,12 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,6 +85,7 @@ import com.example.R
 import com.example.ai.ContinueWatchingItem
 import com.example.ai.InterfaceDensity
 import com.example.launcher.AiHubTab
+import com.example.launcher.AppItem
 import com.example.launcher.LauncherViewModel
 import com.example.ui.ai.AiHubOverlay
 import com.example.ui.ai.AskLouisAiOverlay
@@ -130,16 +129,27 @@ private object ContinueWatchingArtworkCache {
     return withContext(Dispatchers.IO) {
       val bmp =
         try {
+          val decodeOpts =
+            BitmapFactory.Options().apply {
+              inPreferredConfig = Bitmap.Config.RGB_565
+            }
           if (url.startsWith("content://")) {
             context.contentResolver.openInputStream(Uri.parse(url))?.use { stream ->
-              BitmapFactory.decodeStream(stream)
+              BitmapFactory.decodeStream(stream, null, decodeOpts)
             }
           } else if (url.startsWith("https://") || url.startsWith("http://")) {
             val req = Request.Builder().url(url).build()
             client.newCall(req).execute().use { resp ->
               if (resp.isSuccessful) {
                 resp.body?.bytes()?.let { bytes ->
-                  BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                  BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                  var sample = 1
+                  while (bounds.outWidth / (sample * 2) >= 544 && bounds.outHeight / (sample * 2) >= 304) {
+                    sample *= 2
+                  }
+                  decodeOpts.inSampleSize = sample
+                  BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
                 }
               } else null
             }
@@ -157,6 +167,13 @@ fun HomeScreen(viewModel: LauncherViewModel) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val adaptive = uiState.adaptiveConfig
   val accentColor = remember(adaptive.accentColorHex) { parseSafeHexColor(adaptive.accentColorHex, AccentBlue) }
+
+  val onLaunchApp = remember(viewModel) { { app: AppItem -> viewModel.launchApp(app) } }
+  val onOpenAppOptions = remember(viewModel) { { app: AppItem -> viewModel.openAppOptions(app) } }
+  val onReorderMove = remember(viewModel) { { offset: Int -> viewModel.moveReorderingAppByOffset(offset) } }
+  val onFinishReorder = remember(viewModel) { { viewModel.stopReorder() } }
+  val onOpenQuickSettings = remember(viewModel) { { viewModel.toggleQuickSettings(true) } }
+  val onLaunchCwItem = remember(viewModel) { { item: ContinueWatchingItem -> viewModel.launchContinueWatchingItem(item) } }
 
   val photoPickerLauncher =
     rememberLauncherForActivityResult(
@@ -380,11 +397,11 @@ fun HomeScreen(viewModel: LauncherViewModel) {
                       isReorderMode = uiState.isReorderMode,
                       isReorderingThis = isReorderingThis,
                       focusRequester = requester,
-                      onLaunch = { viewModel.launchApp(app) },
-                      onOpenOptions = { viewModel.openAppOptions(app) },
-                      onReorderMove = { offset -> viewModel.moveReorderingAppByOffset(offset) },
-                      onFinishReorder = { viewModel.stopReorder() },
-                      onOpenQuickSettings = { viewModel.toggleQuickSettings(true) },
+                      onLaunch = onLaunchApp,
+                      onOpenOptions = onOpenAppOptions,
+                      onReorderMove = onReorderMove,
+                      onFinishReorder = onFinishReorder,
+                      onOpenQuickSettings = onOpenQuickSettings,
                     )
                   }
                 }
@@ -401,7 +418,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
                     ContinueWatchingSection(
                       items = uiState.continueWatching,
                       accentColor = accentColor,
-                      onItemClick = { item -> viewModel.launchContinueWatchingItem(item) },
+                      onItemClick = onLaunchCwItem,
                     )
                   }
                 }
@@ -428,11 +445,11 @@ fun HomeScreen(viewModel: LauncherViewModel) {
                       adaptiveConfig = adaptive,
                       isReorderMode = false,
                       isReorderingThis = false,
-                      onLaunch = { viewModel.launchApp(app) },
-                      onOpenOptions = { viewModel.openAppOptions(app) },
-                      onReorderMove = {},
-                      onFinishReorder = {},
-                      onOpenQuickSettings = { viewModel.toggleQuickSettings(true) },
+                      onLaunch = onLaunchApp,
+                      onOpenOptions = onOpenAppOptions,
+                      onReorderMove = onReorderMove,
+                      onFinishReorder = onFinishReorder,
+                      onOpenQuickSettings = onOpenQuickSettings,
                     )
                   }
                 }
@@ -461,11 +478,11 @@ fun HomeScreen(viewModel: LauncherViewModel) {
                         adaptiveConfig = adaptive,
                         isReorderMode = false,
                         isReorderingThis = false,
-                        onLaunch = { viewModel.launchApp(app) },
-                        onOpenOptions = { viewModel.openAppOptions(app) },
-                        onReorderMove = {},
-                        onFinishReorder = {},
-                        onOpenQuickSettings = { viewModel.toggleQuickSettings(true) },
+                        onLaunch = onLaunchApp,
+                        onOpenOptions = onOpenAppOptions,
+                        onReorderMove = onReorderMove,
+                        onFinishReorder = onFinishReorder,
+                        onOpenQuickSettings = onOpenQuickSettings,
                       )
                     }
                   }
@@ -509,11 +526,11 @@ fun HomeScreen(viewModel: LauncherViewModel) {
                       isReorderMode = uiState.isReorderMode,
                       isReorderingThis = isReorderingThis,
                       focusRequester = requester,
-                      onLaunch = { viewModel.launchApp(app) },
-                      onOpenOptions = { viewModel.openAppOptions(app) },
-                      onReorderMove = { offset -> viewModel.moveReorderingAppByOffset(offset) },
-                      onFinishReorder = { viewModel.stopReorder() },
-                      onOpenQuickSettings = { viewModel.toggleQuickSettings(true) },
+                      onLaunch = onLaunchApp,
+                      onOpenOptions = onOpenAppOptions,
+                      onReorderMove = onReorderMove,
+                      onFinishReorder = onFinishReorder,
+                      onOpenQuickSettings = onOpenQuickSettings,
                     )
                   }
                 }
@@ -548,8 +565,8 @@ fun HomeScreen(viewModel: LauncherViewModel) {
 
     AnimatedVisibility(
       visible = uiState.showQuickSettings,
-      enter = fadeIn(tween(150)) + slideInHorizontally(tween(170)) { it / 4 },
-      exit = fadeOut(tween(130)) + slideOutHorizontally(tween(150)) { it / 4 },
+      enter = fadeIn(tween(80)),
+      exit = fadeOut(tween(70)),
     ) {
       QuickSettingsPanel(
         quickSettings = uiState.quickSettings,
@@ -696,12 +713,7 @@ private fun ContinueWatchingSection(
     ) {
       items(items, key = { it.id }) { item ->
         var focused by remember { mutableStateOf(false) }
-        val scale by
-          animateFloatAsState(
-            targetValue = if (focused) 1.05f else 1.0f,
-            animationSpec = tween(100),
-            label = "cw_scale",
-          )
+        val scale = if (focused) 1.05f else 1.0f
 
         val artUrl = item.artworkUrl
         var artBitmap by

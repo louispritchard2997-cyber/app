@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -35,8 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,24 +84,13 @@ fun RenameAppDialog(
   }
 
   ModalFrame(title = "Rename App", subtitle = "Original: ${app.originalLabel}", onDismiss = onDismiss) {
-    OutlinedTextField(
+    TvTextField(
       value = nameText,
       onValueChange = { nameText = it },
-      singleLine = true,
-      label = { Text("Display Name") },
-      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-      keyboardActions = KeyboardActions(onDone = { onSave(nameText) }),
-      colors =
-        OutlinedTextFieldDefaults.colors(
-          focusedTextColor = TextPrimary,
-          unfocusedTextColor = TextPrimary,
-          focusedBorderColor = AccentBlue,
-          unfocusedBorderColor = PanelBorder,
-          focusedLabelColor = AccentBlue,
-          unfocusedLabelColor = TextSecondary,
-          cursorColor = AccentBlue,
-        ),
-      modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).testTag("rename_input"),
+      label = "Display Name",
+      focusRequester = fieldFocus,
+      onImeSubmit = { onSave(nameText) },
+      modifier = Modifier.testTag("rename_input"),
     )
 
     Spacer(modifier = Modifier.height(18.dp))

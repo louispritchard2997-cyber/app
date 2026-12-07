@@ -1,6 +1,7 @@
 package com.example.launcher
 
 import android.content.Intent
+import androidx.compose.runtime.Immutable
 import com.example.ai.AdaptiveUiConfig
 import com.example.ai.AiChangeHistoryEntry
 import com.example.ai.AiConfigSettings
@@ -14,6 +15,7 @@ import com.example.ai.DeviceMetricsSnapshot
 import com.example.ai.PluginConfig
 import com.example.ai.WeatherSnapshot
 
+@Immutable
 data class AppItem(
   val packageName: String,
   val activityName: String,
@@ -58,6 +60,7 @@ enum class QuickSettingIcon {
   RESTART,
 }
 
+@Immutable
 data class QuickSettingAction(
   val id: String,
   val title: String,
@@ -76,6 +79,7 @@ enum class AiHubTab(val label: String) {
   COMPANION("Companion"),
 }
 
+@Immutable
 data class LauncherUiState(
   val isLoading: Boolean = true,
   val pinnedApps: List<AppItem> = emptyList(),

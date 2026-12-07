@@ -33,8 +33,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.ai.CredentialVault
 import com.example.ai.DashboardSchedule
@@ -55,6 +52,7 @@ import com.example.ai.PluginConfig
 import com.example.ai.PluginStatus
 import com.example.launcher.LauncherUiState
 import com.example.launcher.LauncherViewModel
+import com.example.ui.components.TvTextField
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.NavyCard
 import com.example.ui.theme.NavyDeepest
@@ -284,14 +282,12 @@ fun PluginsTabContent(uiState: LauncherUiState, viewModel: LauncherViewModel) {
       SettingToggleCard("Enable Plugin", "Active plugins appear in Intelligence & Continue Watching", enabled) { enabled = it }
       HubTextField(value = endpoint, onValueChange = { endpoint = it }, label = "Endpoint / Host / Location")
       HubTextField(value = secondary, onValueChange = { secondary = it }, label = plugin.secondaryFieldLabel)
-      OutlinedTextField(
+      TvTextField(
         value = secret,
         onValueChange = { secret = it },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        label = { Text("API Key / Token (optional, stored encrypted)") },
-        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedBorderColor = AccentBlue, unfocusedBorderColor = PanelBorder),
-        modifier = Modifier.fillMaxWidth(),
+        isPassword = true,
+        label = "API Key / Token (optional, stored encrypted)",
+        placeholder = "Press OK or tap to enter token",
       )
 
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

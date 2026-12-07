@@ -1,9 +1,8 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -124,27 +123,22 @@ fun WallpaperBackground(
       )
     }
 
-  Box(modifier = modifier.fillMaxSize().background(primaryColor)) {
-    Crossfade(
-      targetState = wallpaperOption,
-      animationSpec = tween(durationMillis = 220),
-      label = "wallpaper_crossfade",
-    ) { option ->
-      if (option == WallpaperOption.NAVY_GRADIENT || decodedBitmap == null) {
-        AdaptiveGradientWallpaper(primaryColor, secondaryColor, accentColor)
-      } else {
-        decodedBitmap?.let { bmp ->
-          Image(
-            bitmap = bmp,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-          )
-        }
+  if (wallpaperOption == WallpaperOption.NAVY_GRADIENT || decodedBitmap == null) {
+    AdaptiveGradientWallpaper(
+      primaryColor = primaryColor,
+      secondaryColor = secondaryColor,
+      modifier = modifier,
+    )
+  } else {
+    Box(modifier = modifier.fillMaxSize().background(primaryColor)) {
+      decodedBitmap?.let { bmp ->
+        Image(
+          bitmap = bmp,
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize(),
+        )
       }
-    }
-
-    if (wallpaperOption != WallpaperOption.NAVY_GRADIENT && decodedBitmap != null) {
       Box(modifier = Modifier.fillMaxSize().background(dimBrush))
     }
   }
@@ -154,7 +148,7 @@ fun WallpaperBackground(
 private fun AdaptiveGradientWallpaper(
   primaryColor: Color,
   secondaryColor: Color,
-  accentColor: Color,
+  modifier: Modifier = Modifier,
 ) {
   val midColor =
     if (primaryColor == NavyDeepest && secondaryColor == NavySurface) NavyMid else secondaryColor
@@ -166,18 +160,8 @@ private fun AdaptiveGradientWallpaper(
         end = Offset(1600f, 1000f),
       )
     }
-  val glowBrush =
-    remember(accentColor) {
-      Brush.radialGradient(
-        colors = listOf(accentColor.copy(alpha = 0.16f), Color.Transparent),
-        center = Offset(960f, 140f),
-        radius = 1100f,
-      )
-    }
 
-  Box(modifier = Modifier.fillMaxSize().background(baseBrush)) {
-    Box(modifier = Modifier.fillMaxSize().background(glowBrush))
-  }
+  Box(modifier = modifier.fillMaxSize().background(baseBrush))
 }
 
 private fun decodeSampledResource(
@@ -189,6 +173,7 @@ private fun decodeSampledResource(
     BitmapFactory.decodeResource(res, resId, opts)
     opts.inSampleSize = computeSampleSize(opts.outWidth, opts.outHeight, 1280, 720)
     opts.inJustDecodeBounds = false
+    opts.inPreferredConfig = Bitmap.Config.RGB_565
     BitmapFactory.decodeResource(res, resId, opts)
   } catch (_: OutOfMemoryError) {
     null
@@ -203,6 +188,7 @@ private fun decodeSampledFile(path: String): android.graphics.Bitmap? {
     BitmapFactory.decodeFile(path, opts)
     opts.inSampleSize = computeSampleSize(opts.outWidth, opts.outHeight, 1280, 720)
     opts.inJustDecodeBounds = false
+    opts.inPreferredConfig = Bitmap.Config.RGB_565
     BitmapFactory.decodeFile(path, opts)
   } catch (_: OutOfMemoryError) {
     null

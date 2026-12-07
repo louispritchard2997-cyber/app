@@ -37,8 +37,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +53,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiAutomationMode
 import com.example.ai.AiConfigSettings
@@ -67,6 +64,7 @@ import com.example.ai.PluginConfig
 import com.example.launcher.AiHubTab
 import com.example.launcher.LauncherUiState
 import com.example.launcher.LauncherViewModel
+import com.example.ui.components.TvTextField
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.FocusRingWhite
 import com.example.ui.theme.NavyCard
@@ -249,19 +247,14 @@ private fun AiConfigTabContent(uiState: LauncherUiState, viewModel: LauncherView
       HubTextField(value = routineModel, onValueChange = { routineModel = it }, label = "Routine Fast Model", modifier = Modifier.weight(1f))
     }
 
-    OutlinedTextField(
+    TvTextField(
       value = apiKeyInput,
       onValueChange = { apiKeyInput = it },
-      singleLine = true,
-      visualTransformation = PasswordVisualTransformation(),
-      label = {
-        Text(
-          if (hasStoredKey) "API Key / Backend Token (Stored Encrypted — enter to replace)"
-          else "API Key / Backend Token (Stored Encrypted Locally)"
-        )
-      },
-      colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary, focusedBorderColor = AccentBlue, unfocusedBorderColor = PanelBorder),
-      modifier = Modifier.fillMaxWidth(),
+      isPassword = true,
+      label =
+        if (hasStoredKey) "API Key / Backend Token (Stored Encrypted — click to replace)"
+        else "API Key / Backend Token (Stored Encrypted Locally)",
+      placeholder = if (hasStoredKey) "•••••••• (stored encrypted)" else "Press OK or tap to enter key",
     )
 
     HubTextField(value = sysInstr, onValueChange = { sysInstr = it }, label = "Custom System Instructions", singleLine = false)
@@ -497,18 +490,11 @@ internal fun HubTextField(
   singleLine: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
-  OutlinedTextField(
+  TvTextField(
     value = value,
     onValueChange = onValueChange,
+    label = label,
     singleLine = singleLine,
-    label = { Text(label) },
-    colors =
-      OutlinedTextFieldDefaults.colors(
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
-        focusedBorderColor = AccentBlue,
-        unfocusedBorderColor = PanelBorder,
-      ),
-    modifier = modifier.fillMaxWidth(),
+    modifier = modifier,
   )
 }

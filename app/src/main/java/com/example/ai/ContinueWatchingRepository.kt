@@ -1,7 +1,9 @@
 package com.example.ai
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import com.example.launcher.AppItem
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -144,9 +146,28 @@ class ContinueWatchingRepository(
       }
     }
 
+  private fun hasTvWatchNextProvider(): Boolean {
+    return try {
+      val pm = appContext.packageManager
+      val info =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          pm.resolveContentProvider("android.media.tv", PackageManager.ComponentInfoFlags.of(0L))
+        } else {
+          @Suppress("DEPRECATION")
+          pm.resolveContentProvider("android.media.tv", 0)
+        }
+      info != null
+    } catch (_: Exception) {
+      false
+    }
+  }
+
   private fun fetchSystemWatchNext(
     appsByPkg: Map<String, AppItem>,
   ): List<ContinueWatchingItem> {
+    if (!hasTvWatchNextProvider()) {
+      return emptyList()
+    }
     val uri = Uri.parse("content://android.media.tv/watch_next_program")
     val projection =
       arrayOf(

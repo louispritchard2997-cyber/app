@@ -1,5 +1,7 @@
 package com.example.ai
 
+import androidx.compose.runtime.Immutable
+
 enum class AiProviderType(
   val id: String,
   val displayName: String,
@@ -166,19 +168,21 @@ enum class FocusEffectStyle(val id: String, val label: String) {
   }
 }
 
+@Immutable
 data class ContentCategory(
   val id: String,
   val title: String,
   val packageNames: List<String>,
 )
 
+@Immutable
 data class AdaptiveUiConfig(
   val themeName: String = "Apple TV Navy",
   val layoutStyle: HomeLayoutStyle = HomeLayoutStyle.TVOS_GRID,
   val gridColumns: Int = 5,
   val tileSize: TileSizePreset = TileSizePreset.STANDARD,
   val density: InterfaceDensity = InterfaceDensity.SPACIOUS,
-  val animationIntensity: AnimationIntensity = AnimationIntensity.FULL,
+  val animationIntensity: AnimationIntensity = AnimationIntensity.REDUCED,
   val focusEffect: FocusEffectStyle = FocusEffectStyle.GLOW_AND_SCALE,
   val performanceProfile: PerformanceProfile = PerformanceProfile.AUTO,
   val backgroundPrimaryHex: String = "#030916",
@@ -213,6 +217,7 @@ enum class DashboardSchedule(val id: String, val label: String) {
   }
 }
 
+@Immutable
 data class DashboardProfile(
   val id: String,
   val name: String,
@@ -222,6 +227,7 @@ data class DashboardProfile(
   val isBuiltIn: Boolean = false,
 )
 
+@Immutable
 data class AiConfigSettings(
   val enabled: Boolean = false,
   val provider: AiProviderType = AiProviderType.OPENAI,
@@ -245,6 +251,7 @@ data class AiConfigSettings(
   val shareMemoryToAi: Boolean = true,
 )
 
+@Immutable
 data class AiUsageStats(
   val totalRequests: Int = 0,
   val cacheHits: Int = 0,
@@ -257,6 +264,7 @@ data class AiUsageStats(
   val lastResetMonth: String = "",
 )
 
+@Immutable
 data class AiConversationEntry(
   val id: String,
   val timestampMs: Long,
@@ -266,6 +274,7 @@ data class AiConversationEntry(
   val fromCache: Boolean,
 )
 
+@Immutable
 data class AiChangeHistoryEntry(
   val id: String,
   val timestampMs: Long,
@@ -274,6 +283,7 @@ data class AiChangeHistoryEntry(
   val configSnapshot: AdaptiveUiConfig,
 )
 
+@Immutable
 data class AiSuggestion(
   val id: String,
   val title: String,
@@ -282,6 +292,7 @@ data class AiSuggestion(
   val isPerformanceSuggestion: Boolean = false,
 )
 
+@Immutable
 data class ContinueWatchingItem(
   val id: String,
   val title: String,
@@ -295,6 +306,7 @@ data class ContinueWatchingItem(
   val artworkUrl: String? = null,
 )
 
+@Immutable
 data class DeviceMetricsSnapshot(
   val availableRamMb: Long,
   val totalRamMb: Long,
@@ -306,6 +318,7 @@ data class DeviceMetricsSnapshot(
   val safeRecommendations: List<String>,
 )
 
+@Immutable
 data class AppUsageStat(
   val packageName: String,
   val launchCount: Int,
@@ -317,6 +330,7 @@ data class AppUsageStat(
   val weekendLaunches: Int,
 )
 
+@Immutable
 data class AiMemoryData(
   val favouriteApps: List<String> = emptyList(),
   val preferredDesigns: List<String> = emptyList(),
@@ -341,6 +355,7 @@ enum class PluginStatus(val label: String) {
   UNAVAILABLE("Needs Setup"),
 }
 
+@Immutable
 data class PluginConfig(
   val id: String,
   val name: String,
@@ -356,6 +371,7 @@ data class PluginConfig(
   val lastTestMessage: String = "",
 )
 
+@Immutable
 data class WeatherSnapshot(
   val temperatureC: Double,
   val conditionLabel: String,

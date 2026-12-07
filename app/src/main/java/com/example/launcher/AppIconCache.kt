@@ -47,7 +47,7 @@ class AppIconCache(context: Context) {
     return loaded
   }
 
-  fun prewarm(apps: List<AppItem>, limit: Int = 20) {
+  fun prewarm(apps: List<AppItem>, limit: Int = 10) {
     for (app in apps.take(limit)) {
       val cacheKey = "${app.packageName}/${app.activityName}"
       if (cache.get(cacheKey) == null) {
@@ -80,7 +80,8 @@ class AppIconCache(context: Context) {
       }
 
     if (bannerDrawable != null) {
-      val bannerBitmap = drawableToBitmap(bannerDrawable, MAX_BANNER_WIDTH, MAX_BANNER_HEIGHT)
+      val bannerBitmap =
+        drawableToBitmap(bannerDrawable, MAX_BANNER_WIDTH, MAX_BANNER_HEIGHT, preferRgb565 = true)
       if (bannerBitmap != null) {
         return CachedAppGraphics(
           banner = bannerBitmap.asImageBitmap(),
@@ -101,7 +102,8 @@ class AppIconCache(context: Context) {
         }
       }
 
-    val iconBitmap = iconDrawable?.let { drawableToBitmap(it, MAX_ICON_SIZE, MAX_ICON_SIZE) }
+    val iconBitmap =
+      iconDrawable?.let { drawableToBitmap(it, MAX_ICON_SIZE, MAX_ICON_SIZE, preferRgb565 = false) }
     val accent = iconBitmap?.let { sampleAccentColor(it) } ?: Color(0xFF15284A)
 
     return CachedAppGraphics(
@@ -111,7 +113,12 @@ class AppIconCache(context: Context) {
     )
   }
 
-  private fun drawableToBitmap(drawable: Drawable, maxWidth: Int, maxHeight: Int): Bitmap? {
+  private fun drawableToBitmap(
+    drawable: Drawable,
+    maxWidth: Int,
+    maxHeight: Int,
+    preferRgb565: Boolean,
+  ): Bitmap? {
     return try {
       if (drawable is BitmapDrawable && drawable.bitmap != null) {
         val bmp = drawable.bitmap
@@ -130,7 +137,13 @@ class AppIconCache(context: Context) {
       val width = (intrinsicW * ratio).toInt().coerceAtLeast(1)
       val height = (intrinsicH * ratio).toInt().coerceAtLeast(1)
 
-      val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+      val config =
+        if (preferRgb565 && drawable.opacity == android.graphics.PixelFormat.OPAQUE) {
+          Bitmap.Config.RGB_565
+        } else {
+          Bitmap.Config.ARGB_8888
+        }
+      val bitmap = Bitmap.createBitmap(width, height, config)
       val canvas = Canvas(bitmap)
       drawable.setBounds(0, 0, canvas.width, canvas.height)
       drawable.draw(canvas)
@@ -178,9 +191,9 @@ class AppIconCache(context: Context) {
   }
 
   companion object {
-    private const val MAX_ICON_SIZE = 144
-    private const val MAX_BANNER_WIDTH = 360
-    private const val MAX_BANNER_HEIGHT = 202
+    private const val MAX_ICON_SIZE = 128
+    private const val MAX_BANNER_WIDTH = 320
+    private const val MAX_BANNER_HEIGHT = 180
 
     private fun calculateCacheSizeBytes(): Int {
       val maxMemoryKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()

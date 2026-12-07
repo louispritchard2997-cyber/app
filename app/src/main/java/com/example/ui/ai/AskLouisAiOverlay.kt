@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -41,8 +39,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.ai.AdaptiveUiConfig
+import com.example.ui.components.TvTextField
 import com.example.ui.components.parseSafeHexColor
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.NavyCard
@@ -224,31 +221,17 @@ fun AskLouisAiOverlay(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        OutlinedTextField(
+        TvTextField(
           value = promptText,
           onValueChange = { promptText = it },
-          singleLine = true,
-          label = {
-            Text(
-              if (isMediaMode) "Ask about what to watch next..."
-              else "Describe how you want Louis TV to look or behave..."
-            )
+          label =
+            if (isMediaMode) "Ask about what to watch next..."
+            else "Describe how you want Louis TV to look or behave...",
+          imeAction = ImeAction.Send,
+          onImeSubmit = {
+            if (isMediaMode) onSubmitMediaQuestion(promptText)
+            else onSubmitCustomizePrompt(promptText)
           },
-          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-          keyboardActions =
-            KeyboardActions(
-              onSend = {
-                if (isMediaMode) onSubmitMediaQuestion(promptText)
-                else onSubmitCustomizePrompt(promptText)
-              }
-            ),
-          colors =
-            OutlinedTextFieldDefaults.colors(
-              focusedTextColor = TextPrimary,
-              unfocusedTextColor = TextPrimary,
-              focusedBorderColor = AccentBlue,
-              unfocusedBorderColor = PanelBorder,
-            ),
           modifier = Modifier.weight(1f).testTag("ask_ai_input"),
         )
 

@@ -1,12 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -278,18 +274,8 @@ private fun TopActionPillButton(
   modifier: Modifier = Modifier,
 ) {
   var isFocused by remember { mutableStateOf(false) }
-  val scale by
-    animateFloatAsState(
-      targetValue = if (isFocused) 1.08f else 1.0f,
-      animationSpec = tween(durationMillis = 100),
-      label = "top_btn_scale",
-    )
-  val bgColor by
-    animateColorAsState(
-      targetValue = if (isFocused) FocusRingWhite else NavyCard.copy(alpha = 0.55f),
-      animationSpec = tween(durationMillis = 100),
-      label = "top_btn_bg",
-    )
+  val scale = if (isFocused) 1.07f else 1.0f
+  val bgColor = if (isFocused) FocusRingWhite else NavyCard.copy(alpha = 0.55f)
 
   Row(
     modifier =
@@ -303,7 +289,6 @@ private fun TopActionPillButton(
         .background(bgColor)
         .border(1.dp, if (isFocused) FocusRingWhite else PanelBorder, CircleShape)
         .onFocusChanged { isFocused = it.isFocused }
-        .focusable()
         .onPreviewKeyEvent { event ->
           if (
             event.type == KeyEventType.KeyUp &&

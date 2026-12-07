@@ -118,8 +118,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
           hasCustomWallpaperFile = prefs.hasCustomWallpaper(),
         )
       }
-      iconCache.prewarm(bundle.pinnedApps + orderedRegular, limit = 24)
-      refreshContinueWatching()
+      iconCache.prewarm(bundle.pinnedApps + orderedRegular, limit = 10)
+      refreshContinueWatching(throttled = true)
     }
   }
 
@@ -656,6 +656,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(wallpaperOption = option) }
       }
     }
+    val priorityChanged = newConfig.prioritizedPackages != current.prioritizedPackages
     _uiState.update {
       it.copy(
         adaptiveConfig = newConfig,
@@ -664,10 +665,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         changeHistory = aiStorage.getChangeHistory(),
       )
     }
-    refreshApps()
+    if (priorityChanged) {
+      refreshApps()
+    }
   }
 
   private fun persistAndApplyConfigOnly(config: AdaptiveUiConfig) {
+    val priorityChanged = config.prioritizedPackages != _uiState.value.adaptiveConfig.prioritizedPackages
     aiStorage.saveActiveUiConfig(config, saveBackup = false)
     _uiState.update {
       it.copy(
@@ -676,7 +680,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         canRedoConfig = redoStack.isNotEmpty(),
       )
     }
-    refreshApps()
+    if (priorityChanged) {
+      refreshApps()
+    }
   }
 
   // --- AI Settings, Adaptation, Performance, Memory & Plugins ---
