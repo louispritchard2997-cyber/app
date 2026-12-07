@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,10 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,8 +47,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.launcher.AppItem
 import com.example.ui.theme.FocusRingWhite
 import com.example.ui.theme.NavyCard
@@ -122,43 +120,43 @@ fun AppOptionsOverlay(
       }
 
       OptionRow(
-        icon = Icons.Rounded.OpenInNew,
+        iconRes = R.drawable.ic_open_in_new,
         title = "Open ${app.displayLabel}",
         onClick = onOpen,
         modifier = Modifier.focusRequester(firstOptionFocus).testTag("option_open"),
       )
       OptionRow(
-        icon = Icons.Rounded.PushPin,
+        iconRes = R.drawable.ic_pin,
         title = if (app.isPinned) "Unpin from Top Row" else "Pin to Top Row",
         onClick = onTogglePin,
         modifier = Modifier.testTag("option_pin"),
       )
       OptionRow(
-        icon = Icons.Rounded.Edit,
+        iconVector = Icons.Rounded.Edit,
         title = "Rename App",
         onClick = onRename,
         modifier = Modifier.testTag("option_rename"),
       )
       OptionRow(
-        icon = Icons.Rounded.OpenWith,
+        iconRes = R.drawable.ic_reorder,
         title = "Move / Reorder",
         onClick = onReorder,
         modifier = Modifier.testTag("option_reorder"),
       )
       OptionRow(
-        icon = Icons.Rounded.VisibilityOff,
+        iconRes = R.drawable.ic_visibility_off,
         title = "Hide App",
         onClick = onHide,
         modifier = Modifier.testTag("option_hide"),
       )
       OptionRow(
-        icon = Icons.Rounded.Info,
+        iconVector = Icons.Rounded.Info,
         title = "App Info",
         onClick = onAppInfo,
         modifier = Modifier.testTag("option_info"),
       )
 
-      Spacer(modifier = Modifier.height(4.dp))
+      Spacer(modifier = Modifier.width(4.dp))
       Text(
         text = "Press Back to close",
         style = MaterialTheme.typography.bodyMedium,
@@ -170,12 +168,13 @@ fun AppOptionsOverlay(
 
 @Composable
 internal fun OptionRow(
-  icon: ImageVector,
   title: String,
-  subtitle: String? = null,
-  trailingText: String? = null,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  iconVector: ImageVector? = null,
+  @DrawableRes iconRes: Int? = null,
+  subtitle: String? = null,
+  trailingText: String? = null,
 ) {
   var isFocused by remember { mutableStateOf(false) }
   val scale = if (isFocused) 1.02f else 1.0f
@@ -186,6 +185,7 @@ internal fun OptionRow(
   val secondaryContentColor =
     if (isFocused) NavyDeepest.copy(alpha = 0.72f)
     else TextSecondary.copy(alpha = 0.78f)
+  val iconTint = if (isFocused) NavyDeepest else TextSecondary
 
   Row(
     modifier =
@@ -219,12 +219,22 @@ internal fun OptionRow(
         .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = if (isFocused) NavyDeepest else TextSecondary,
-      modifier = Modifier.size(22.dp),
-    )
+    when {
+      iconRes != null ->
+        Icon(
+          painter = painterResource(iconRes),
+          contentDescription = null,
+          tint = iconTint,
+          modifier = Modifier.size(22.dp),
+        )
+      iconVector != null ->
+        Icon(
+          imageVector = iconVector,
+          contentDescription = null,
+          tint = iconTint,
+          modifier = Modifier.size(22.dp),
+        )
+    }
     Spacer(modifier = Modifier.width(14.dp))
     Column(modifier = Modifier.weight(1f)) {
       Text(

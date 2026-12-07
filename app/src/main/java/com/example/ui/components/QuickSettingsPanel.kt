@@ -19,21 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.VpnLock
-import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,13 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.launcher.AiHubTab
 import com.example.launcher.QuickSettingAction
 import com.example.launcher.QuickSettingIcon
 import com.example.launcher.WallpaperOption
@@ -59,7 +45,6 @@ import com.example.ui.theme.OverlayScrim
 import com.example.ui.theme.PanelBorder
 import com.example.ui.theme.PanelSurface
 import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
@@ -69,10 +54,7 @@ fun QuickSettingsPanel(
   wallpaperOption: WallpaperOption,
   use24HourClock: Boolean,
   launchOnBoot: Boolean,
-  aiEnabled: Boolean,
   onExecuteQuickSetting: (QuickSettingAction) -> Unit,
-  onOpenAskAi: () -> Unit,
-  onOpenAiHub: (AiHubTab) -> Unit,
   onOpenWallpaperDialog: () -> Unit,
   onOpenHiddenAppsDialog: () -> Unit,
   onToggle24HourClock: () -> Unit,
@@ -115,11 +97,11 @@ fun QuickSettingsPanel(
           Text(
             text = stringResource(R.string.quick_settings_title),
             style = MaterialTheme.typography.headlineMedium,
-            color = TextPrimary,
+            color = com.example.ui.theme.TextPrimary,
             fontWeight = FontWeight.SemiBold,
           )
           Text(
-            text = "Louis TV v1.0 · Intelligence",
+            text = "Louis TV Lite · v1.0",
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
           )
@@ -132,64 +114,60 @@ fun QuickSettingsPanel(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        item {
-          SectionHeader("Louis TV Intelligence")
-        }
-        item {
-          OptionRow(
-            icon = Icons.Rounded.AutoAwesome,
-            title = "Ask Louis AI",
-            subtitle = "Customize theme, layout & Continue Watching",
-            onClick = onOpenAskAi,
-            modifier = Modifier.focusRequester(firstFocus).testTag("qs_ask_ai"),
-          )
-        }
-        item {
-          OptionRow(
-            icon = Icons.Rounded.Psychology,
-            title = "AI Hub, Plugins & Companion",
-            subtitle = "Providers, Dashboards, Performance, Memory",
-            trailingText = if (aiEnabled) "On" else "Local",
-            onClick = { onOpenAiHub(AiHubTab.AI_CONFIG) },
-            modifier = Modifier.testTag("qs_ai_hub"),
-          )
-        }
-
         if (quickSettings.isNotEmpty()) {
           item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = PanelBorder)
             SectionHeader("Device Shortcuts")
           }
-          itemsIndexed(quickSettings, key = { _, item -> item.id }) { _, action ->
+          itemsIndexed(quickSettings, key = { _, item -> item.id }) { index, action ->
+            val iconRes = iconResForQuickSetting(action.icon)
+            val iconVec =
+              when (action.icon) {
+                QuickSettingIcon.SYSTEM -> Icons.Rounded.Settings
+                QuickSettingIcon.HOME -> Icons.Rounded.Home
+                else -> null
+              }
             OptionRow(
-              icon = iconForQuickSetting(action.icon),
+              iconRes = iconRes,
+              iconVector = iconVec,
               title = action.title,
               subtitle = action.subtitle,
               onClick = { onExecuteQuickSetting(action) },
-              modifier = Modifier.testTag("qs_${action.id}"),
+              modifier =
+                if (index == 0) {
+                  Modifier.focusRequester(firstFocus).testTag("qs_${action.id}")
+                } else {
+                  Modifier.testTag("qs_${action.id}")
+                },
             )
           }
         }
 
         item {
-          HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = PanelBorder)
+          if (quickSettings.isNotEmpty()) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = PanelBorder)
+          }
           SectionHeader(stringResource(R.string.launcher_settings_title))
         }
 
         item {
           OptionRow(
-            icon = Icons.Rounded.Wallpaper,
+            iconRes = R.drawable.ic_wallpaper,
             title = stringResource(R.string.wallpaper_title),
             subtitle = "Background theme & custom photo",
             trailingText = wallpaperOption.label,
             onClick = onOpenWallpaperDialog,
-            modifier = Modifier.testTag("ls_wallpaper"),
+            modifier =
+              if (quickSettings.isEmpty()) {
+                Modifier.focusRequester(firstFocus).testTag("ls_wallpaper")
+              } else {
+                Modifier.testTag("ls_wallpaper")
+              },
           )
         }
 
         item {
           OptionRow(
-            icon = Icons.Rounded.Visibility,
+            iconRes = R.drawable.ic_visibility,
             title = stringResource(R.string.hidden_apps_title),
             subtitle = "Restore hidden applications",
             trailingText = if (hiddenCount > 0) "$hiddenCount hidden" else "None",
@@ -200,7 +178,7 @@ fun QuickSettingsPanel(
 
         item {
           OptionRow(
-            icon = Icons.Rounded.Schedule,
+            iconRes = R.drawable.ic_schedule,
             title = "Clock Format",
             subtitle = "Top-right time display",
             trailingText = if (use24HourClock) "24-hour" else "12-hour",
@@ -211,7 +189,7 @@ fun QuickSettingsPanel(
 
         item {
           OptionRow(
-            icon = Icons.Rounded.PowerSettingsNew,
+            iconRes = R.drawable.ic_power,
             title = "Launch After Reboot",
             subtitle = "Start Louis TV on boot where permitted",
             trailingText = if (launchOnBoot) "On" else "Off",
@@ -222,7 +200,7 @@ fun QuickSettingsPanel(
 
         item {
           OptionRow(
-            icon = Icons.Rounded.Refresh,
+            iconVector = Icons.Rounded.Refresh,
             title = "Refresh App List",
             subtitle = "Rescan installed & sideloaded apps",
             onClick = {
@@ -254,16 +232,16 @@ private fun SectionHeader(title: String) {
   )
 }
 
-private fun iconForQuickSetting(icon: QuickSettingIcon): ImageVector {
+private fun iconResForQuickSetting(icon: QuickSettingIcon): Int? {
   return when (icon) {
-    QuickSettingIcon.WIFI -> Icons.Rounded.Wifi
-    QuickSettingIcon.BLUETOOTH -> Icons.Rounded.Bluetooth
-    QuickSettingIcon.DISPLAY -> Icons.Rounded.Tv
-    QuickSettingIcon.AUDIO -> Icons.Rounded.VolumeUp
-    QuickSettingIcon.APPS -> Icons.Rounded.Apps
-    QuickSettingIcon.VPN -> Icons.Rounded.VpnLock
-    QuickSettingIcon.SYSTEM -> Icons.Rounded.Settings
-    QuickSettingIcon.HOME -> Icons.Rounded.Home
-    QuickSettingIcon.RESTART -> Icons.Rounded.PowerSettingsNew
+    QuickSettingIcon.WIFI -> R.drawable.ic_wifi
+    QuickSettingIcon.BLUETOOTH -> R.drawable.ic_bluetooth
+    QuickSettingIcon.DISPLAY -> R.drawable.ic_tv
+    QuickSettingIcon.AUDIO -> R.drawable.ic_volume_up
+    QuickSettingIcon.APPS -> R.drawable.ic_apps
+    QuickSettingIcon.VPN -> R.drawable.ic_vpn_lock
+    QuickSettingIcon.RESTART -> R.drawable.ic_power
+    QuickSettingIcon.SYSTEM,
+    QuickSettingIcon.HOME -> null
   }
 }

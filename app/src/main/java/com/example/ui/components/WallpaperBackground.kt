@@ -14,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -22,33 +21,26 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.R
 import com.example.launcher.PreferencesStore
 import com.example.launcher.WallpaperOption
-import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.NavyDeepest
 import com.example.ui.theme.NavyMid
 import com.example.ui.theme.NavySurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private val NavyGradientBrush =
+  Brush.linearGradient(
+    colors = listOf(NavyDeepest, NavyMid, NavySurface, NavyDeepest),
+    start = Offset(0f, 0f),
+    end = Offset(1600f, 1000f),
+  )
+
 private object WallpaperBitmapCache {
-  private val cache = LruCache<String, ImageBitmap>(3)
+  private val cache = LruCache<String, ImageBitmap>(2)
 
   fun get(key: String): ImageBitmap? = cache.get(key)
 
   fun put(key: String, bmp: ImageBitmap) {
     cache.put(key, bmp)
-  }
-
-  fun clearCustom() {
-    cache.remove("custom_wallpaper")
-  }
-}
-
-fun parseSafeHexColor(hex: String?, fallback: Color): Color {
-  if (hex.isNullOrBlank()) return fallback
-  return try {
-    Color(android.graphics.Color.parseColor(hex))
-  } catch (_: Exception) {
-    fallback
   }
 }
 
@@ -57,21 +49,12 @@ fun WallpaperBackground(
   wallpaperOption: WallpaperOption,
   dimAlpha: Float,
   customWallpaperVersion: Long,
-  primaryBgHex: String = "#040914",
-  secondaryBgHex: String = "#102244",
-  accentHex: String = "#56A8FF",
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
-  val primaryColor = remember(primaryBgHex) { parseSafeHexColor(primaryBgHex, NavyDeepest) }
-  val secondaryColor = remember(secondaryBgHex) { parseSafeHexColor(secondaryBgHex, NavySurface) }
-  val accentColor = remember(accentHex) { parseSafeHexColor(accentHex, AccentBlue) }
-
   val cacheKey =
-    when (wallpaperOption) {
-      WallpaperOption.CUSTOM_IMAGE -> "custom_$customWallpaperVersion"
-      else -> wallpaperOption.id
-    }
+    if (wallpaperOption == WallpaperOption.CUSTOM_IMAGE) "custom_$customWallpaperVersion"
+    else wallpaperOption.id
 
   val decodedBitmap: ImageBitmap? by
     produceState<ImageBitmap?>(
@@ -111,26 +94,21 @@ fun WallpaperBackground(
         }
     }
 
-  val dimBrush =
-    remember(primaryColor, dimAlpha) {
-      Brush.verticalGradient(
-        colors =
-          listOf(
-            primaryColor.copy(alpha = (dimAlpha + 0.14f).coerceAtMost(0.85f)),
-            primaryColor.copy(alpha = dimAlpha),
-            primaryColor.copy(alpha = (dimAlpha + 0.22f).coerceAtMost(0.92f)),
-          )
-      )
-    }
-
   if (wallpaperOption == WallpaperOption.NAVY_GRADIENT || decodedBitmap == null) {
-    AdaptiveGradientWallpaper(
-      primaryColor = primaryColor,
-      secondaryColor = secondaryColor,
-      modifier = modifier,
-    )
+    Box(modifier = modifier.fillMaxSize().background(NavyGradientBrush))
   } else {
-    Box(modifier = modifier.fillMaxSize().background(primaryColor)) {
+    val dimBrush =
+      remember(dimAlpha) {
+        Brush.verticalGradient(
+          colors =
+            listOf(
+              NavyDeepest.copy(alpha = (dimAlpha + 0.14f).coerceAtMost(0.85f)),
+              NavyDeepest.copy(alpha = dimAlpha),
+              NavyDeepest.copy(alpha = (dimAlpha + 0.22f).coerceAtMost(0.92f)),
+            )
+        )
+      }
+    Box(modifier = modifier.fillMaxSize().background(NavyDeepest)) {
       decodedBitmap?.let { bmp ->
         Image(
           bitmap = bmp,
@@ -144,30 +122,10 @@ fun WallpaperBackground(
   }
 }
 
-@Composable
-private fun AdaptiveGradientWallpaper(
-  primaryColor: Color,
-  secondaryColor: Color,
-  modifier: Modifier = Modifier,
-) {
-  val midColor =
-    if (primaryColor == NavyDeepest && secondaryColor == NavySurface) NavyMid else secondaryColor
-  val baseBrush =
-    remember(primaryColor, midColor, secondaryColor) {
-      Brush.linearGradient(
-        colors = listOf(primaryColor, midColor, secondaryColor, primaryColor),
-        start = Offset(0f, 0f),
-        end = Offset(1600f, 1000f),
-      )
-    }
-
-  Box(modifier = modifier.fillMaxSize().background(baseBrush))
-}
-
 private fun decodeSampledResource(
   res: android.content.res.Resources,
   resId: Int,
-): android.graphics.Bitmap? {
+): Bitmap? {
   return try {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeResource(res, resId, opts)
@@ -182,7 +140,7 @@ private fun decodeSampledResource(
   }
 }
 
-private fun decodeSampledFile(path: String): android.graphics.Bitmap? {
+private fun decodeSampledFile(path: String): Bitmap? {
   return try {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, opts)

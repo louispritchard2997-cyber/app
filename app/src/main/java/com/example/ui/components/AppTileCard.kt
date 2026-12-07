@@ -1,8 +1,6 @@
 package com.example.ui.components
 
 import android.view.KeyEvent as NativeKeyEvent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,9 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,20 +42,18 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.example.ai.AdaptiveUiConfig
-import com.example.ai.AnimationIntensity
-import com.example.ai.FocusEffectStyle
+import com.example.R
 import com.example.launcher.AppIconCache
 import com.example.launcher.AppItem
 import com.example.launcher.CachedAppGraphics
 import com.example.ui.theme.AccentGold
-import com.example.ui.theme.FocusGlowIce
 import com.example.ui.theme.FocusRingWhite
 import com.example.ui.theme.NavyCard
 import com.example.ui.theme.ReorderAmber
@@ -86,7 +79,6 @@ fun AppTileCard(
   app: AppItem,
   iconCache: AppIconCache,
   columnCount: Int,
-  adaptiveConfig: AdaptiveUiConfig,
   isReorderMode: Boolean,
   isReorderingThis: Boolean,
   focusRequester: FocusRequester? = null,
@@ -102,12 +94,6 @@ fun AppTileCard(
   var longPressJob by remember { mutableStateOf<Job?>(null) }
   var longPressTriggered by remember { mutableStateOf(false) }
 
-  val accentThemeColor =
-    remember(adaptiveConfig.accentColorHex) {
-      parseSafeHexColor(adaptiveConfig.accentColorHex, FocusGlowIce)
-    }
-
-  // Synchronous RAM lookup first — avoids coroutine thrashing & blank flicker during scrolling
   var graphics by
     remember(app.packageName, app.activityName) {
       mutableStateOf<CachedAppGraphics?>(iconCache.getCached(app))
@@ -125,38 +111,16 @@ fun AppTileCard(
     }
   }
 
-  val focusScaleTarget =
+  val scale =
     when {
       isReorderingThis -> 1.09f
-      !isFocused -> 1.0f
-      adaptiveConfig.focusEffect == FocusEffectStyle.CRISP_RING -> 1.03f
-      adaptiveConfig.focusEffect == FocusEffectStyle.SUBTLE_SCALE -> 1.045f
-      else -> 1.07f
-    }
-
-  val scale =
-    if (
-      adaptiveConfig.animationIntensity == AnimationIntensity.NONE ||
-        adaptiveConfig.animationIntensity == AnimationIntensity.REDUCED
-    ) {
-      focusScaleTarget
-    } else {
-      animateFloatAsState(
-        targetValue = focusScaleTarget,
-        animationSpec =
-          if (adaptiveConfig.animationIntensity == AnimationIntensity.SUBTLE) {
-            tween(durationMillis = 75)
-          } else {
-            tween(durationMillis = 105)
-          },
-        label = "tile_scale",
-      ).value
+      isFocused -> 1.06f
+      else -> 1.0f
     }
 
   val borderColor =
     when {
       isReorderingThis -> ReorderAmber
-      isFocused && adaptiveConfig.focusEffect == FocusEffectStyle.HIGH_CONTRAST -> accentThemeColor
       isFocused -> FocusRingWhite
       else -> Color.White.copy(alpha = 0.08f)
     }
@@ -285,17 +249,11 @@ fun AppTileCard(
     Box(
       modifier =
         Modifier.fillMaxWidth()
-          .aspectRatio(adaptiveConfig.tileSize.aspectRatio)
+          .aspectRatio(1.60f)
           .clip(TileShape)
           .background(cardBgBrush)
           .border(
-            width =
-              when {
-                isReorderingThis -> 2.5.dp
-                isFocused && adaptiveConfig.focusEffect == FocusEffectStyle.HIGH_CONTRAST -> 3.dp
-                isFocused -> 2.5.dp
-                else -> 1.dp
-              },
+            width = if (isFocused || isReorderingThis) 2.5.dp else 1.dp,
             color = borderColor,
             shape = TileShape,
           ),
@@ -321,10 +279,10 @@ fun AppTileCard(
         )
       } else {
         Icon(
-          imageVector = Icons.Rounded.Apps,
+          painter = painterResource(R.drawable.ic_apps),
           contentDescription = app.displayLabel,
           tint = TextSecondary,
-          modifier = Modifier.size(40.dp),
+          modifier = Modifier.size(38.dp),
         )
       }
 
@@ -339,7 +297,7 @@ fun AppTileCard(
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Rounded.OpenWith,
+            painter = painterResource(R.drawable.ic_reorder),
             contentDescription = "Reordering",
             tint = Color.Black,
             modifier = Modifier.size(13.dp),
@@ -361,16 +319,13 @@ fun AppTileCard(
 
     Text(
       text = app.displayLabel,
-      style =
-        MaterialTheme.typography.titleMedium.copy(
-          fontSize = (14f * adaptiveConfig.typographyScale).sp
-        ),
+      style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
       fontWeight = if (isFocused || isReorderingThis) FontWeight.SemiBold else FontWeight.Normal,
       color =
         when {
           isReorderingThis -> ReorderAmber
           isFocused -> TextPrimary
-          else -> TextSecondary.copy(alpha = 0.70f)
+          else -> TextSecondary.copy(alpha = 0.72f)
         },
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

@@ -14,8 +14,6 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.example.launcher.LauncherViewModel
 import com.example.ui.HomeScreen
 import com.example.ui.theme.LouisTvTheme
@@ -39,14 +37,6 @@ class MainActivity : ComponentActivity() {
     configureImmersiveTvBars()
     registerPackageMonitor()
 
-    lifecycle.addObserver(
-      LifecycleEventObserver { _, event ->
-        if (event == Lifecycle.Event.ON_RESUME) {
-          viewModel.refreshContinueWatching(throttled = true)
-        }
-      }
-    )
-
     setContent {
       LouisTvTheme {
         HomeScreen(viewModel = viewModel)
@@ -68,9 +58,7 @@ class MainActivity : ComponentActivity() {
           state.renamingApp == null &&
           !state.showHiddenAppsDialog &&
           !state.showWallpaperDialog &&
-          !state.showVpnChooserDialog &&
-          !state.showAskLouisAi &&
-          !state.showAiHub
+          !state.showVpnChooserDialog
       ) {
         viewModel.toggleQuickSettings()
         return true

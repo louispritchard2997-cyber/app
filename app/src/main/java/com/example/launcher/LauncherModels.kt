@@ -2,18 +2,6 @@ package com.example.launcher
 
 import android.content.Intent
 import androidx.compose.runtime.Immutable
-import com.example.ai.AdaptiveUiConfig
-import com.example.ai.AiChangeHistoryEntry
-import com.example.ai.AiConfigSettings
-import com.example.ai.AiConversationEntry
-import com.example.ai.AiMemoryData
-import com.example.ai.AiSuggestion
-import com.example.ai.AiUsageStats
-import com.example.ai.ContinueWatchingItem
-import com.example.ai.DashboardProfile
-import com.example.ai.DeviceMetricsSnapshot
-import com.example.ai.PluginConfig
-import com.example.ai.WeatherSnapshot
 
 @Immutable
 data class AppItem(
@@ -70,21 +58,11 @@ data class QuickSettingAction(
   val intent: Intent? = null,
 )
 
-enum class AiHubTab(val label: String) {
-  AI_CONFIG("AI Config"),
-  ADAPTIVE_PERF("Adaptive & Perf"),
-  DASHBOARDS("Dashboards"),
-  MEMORY_SAFETY("Memory & History"),
-  PLUGINS("Plugins"),
-  COMPANION("Companion"),
-}
-
 @Immutable
 data class LauncherUiState(
   val isLoading: Boolean = true,
   val pinnedApps: List<AppItem> = emptyList(),
   val regularApps: List<AppItem> = emptyList(),
-  val recentApps: List<AppItem> = emptyList(),
   val hiddenApps: List<AppItem> = emptyList(),
   val vpnApps: List<AppItem> = emptyList(),
   val quickSettings: List<QuickSettingAction> = emptyList(),
@@ -103,32 +81,4 @@ data class LauncherUiState(
   val showWallpaperDialog: Boolean = false,
   val showVpnChooserDialog: Boolean = false,
   val statusMessage: String? = null,
-
-  // Louis TV Intelligence state
-  val adaptiveConfig: AdaptiveUiConfig = AdaptiveUiConfig(),
-  val previewConfig: AdaptiveUiConfig? = null,
-  val previewSourcePrompt: String = "",
-  val canUndoConfig: Boolean = false,
-  val canRedoConfig: Boolean = false,
-  val aiSettings: AiConfigSettings = AiConfigSettings(),
-  val aiUsage: AiUsageStats = AiUsageStats(),
-  val conversations: List<AiConversationEntry> = emptyList(),
-  val changeHistory: List<AiChangeHistoryEntry> = emptyList(),
-  val pendingSuggestion: AiSuggestion? = null,
-  val dashboards: List<DashboardProfile> = emptyList(),
-  val activeDashboardId: String = "default",
-  val continueWatching: List<ContinueWatchingItem> = emptyList(),
-  val mediaQaAnswer: String? = null,
-  val deviceMetrics: DeviceMetricsSnapshot? = null,
-  val aiMemory: AiMemoryData = AiMemoryData(),
-  val plugins: List<PluginConfig> = emptyList(),
-  val weather: WeatherSnapshot? = null,
-  val showAskLouisAi: Boolean = false,
-  val showAiHub: Boolean = false,
-  val activeAiHubTab: AiHubTab = AiHubTab.AI_CONFIG,
-  val aiBusy: Boolean = false,
-  val connectionTestResult: String? = null,
-  val companionRunning: Boolean = false,
-  val companionUrl: String = "",
-  val companionPin: String = "",
 )
