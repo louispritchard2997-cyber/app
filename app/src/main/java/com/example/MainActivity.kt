@@ -1,10 +1,5 @@
 package com.example
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,28 +8,17 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.example.launcher.LauncherViewModel
+import com.example.tv.UkTvViewModel
 import com.example.ui.HomeScreen
 import com.example.ui.theme.LouisTvTheme
 
 class MainActivity : ComponentActivity() {
-  private val viewModel: LauncherViewModel by viewModels()
-
-  private val packageChangeReceiver =
-    object : BroadcastReceiver() {
-      override fun onReceive(context: Context?, intent: Intent?) {
-        val changedPkg = intent?.data?.schemeSpecificPart
-        viewModel.refreshApps(changedPackage = changedPkg)
-      }
-    }
-
-  private var receiverRegistered = false
+  private val viewModel: UkTvViewModel by viewModels()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     configureImmersiveTvBars()
-    registerPackageMonitor()
 
     setContent {
       LouisTvTheme {
@@ -45,37 +29,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
-    viewModel.refreshApps()
-  }
-
-  override fun onDestroy() {
-    if (receiverRegistered) {
-      try {
-        unregisterReceiver(packageChangeReceiver)
-      } catch (_: Exception) {
-        // Ignore if already unregistered
-      }
-      receiverRegistered = false
-    }
-    super.onDestroy()
-  }
-
-  private fun registerPackageMonitor() {
-    val filter =
-      IntentFilter().apply {
-        addAction(Intent.ACTION_PACKAGE_ADDED)
-        addAction(Intent.ACTION_PACKAGE_REMOVED)
-        addAction(Intent.ACTION_PACKAGE_REPLACED)
-        addAction(Intent.ACTION_PACKAGE_CHANGED)
-        addDataScheme("package")
-      }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      registerReceiver(packageChangeReceiver, filter, RECEIVER_NOT_EXPORTED)
-    } else {
-      @Suppress("UnspecifiedRegisterReceiverFlag")
-      registerReceiver(packageChangeReceiver, filter)
-    }
-    receiverRegistered = true
+    viewModel.refreshStremioStatus()
   }
 
   private fun configureImmersiveTvBars() {

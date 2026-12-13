@@ -3,23 +3,34 @@ package com.example
 import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
-import android.content.pm.ResolveInfo
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.example.launcher.AppItem
-import com.example.launcher.AppRepository
-import com.example.launcher.AppSortOrder
-import com.example.launcher.LauncherViewModel
-import com.example.ui.AppListRow
+import com.example.tv.ChannelCategory
+import com.example.tv.ChannelPlatform
+import com.example.tv.ChannelSortMode
+import com.example.tv.LiveProgramme
+import com.example.tv.StremioLauncher
+import com.example.tv.UkChannel
+import com.example.tv.UkChannelCatalog
+import com.example.tv.UkEpgRepository
+import com.example.tv.UkTvViewModel
+import com.example.ui.ClickToTypeSearchField
+import com.example.ui.UkChannelCard
+import java.io.ByteArrayInputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,246 +47,142 @@ class ExampleRobolectricTest {
   @get:Rule val composeTestRule = createComposeRule()
 
   @Test
-  fun `app name is Louis TV`() {
+  fun `app name is TV APP`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("Louis TV", appName)
+    assertEquals("TV APP", appName)
   }
 
   @Test
-  fun `repository detects apps, timestamps, and distinguishes system vs uninstallable`() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val shadowPm = shadowOf(context.packageManager)
-
-    val tvPkg = "com.example.tvplayer"
-    val sideloadPkg = "com.example.sideloaded"
-    val sysPkg = "com.example.systemapp"
-
-    listOf(
-        Triple(tvPkg, "TV Player", Pair(true, 0)),
-        Triple(sideloadPkg, "Sideloaded Tool", Pair(false, 0)),
-        Triple(sysPkg, "Built-in System", Pair(true, ApplicationInfo.FLAG_SYSTEM)),
-      )
-      .forEachIndexed { idx, (pkg, label, flagsPair) ->
-        val (isLeanback, flagsValue) = flagsPair
-        val appInfo =
-          ApplicationInfo().apply {
-            packageName = pkg
-            name = label
-            nonLocalizedLabel = label
-            flags = flagsValue
-          }
-        val pkgInfo =
-          PackageInfo().apply {
-            packageName = pkg
-            applicationInfo = appInfo
-            firstInstallTime = 1_700_000_000_000L + idx * 100_000L
-            lastUpdateTime = 1_700_000_500_000L + idx * 100_000L
-            activities =
-              arrayOf(
-                ActivityInfo().apply {
-                  packageName = pkg
-                  name = "$pkg.MainActivity"
-                  nonLocalizedLabel = label
-                  applicationInfo = appInfo
-                }
-              )
-          }
-        shadowPm.installPackage(pkgInfo)
-        val category =
-          if (isLeanback) Intent.CATEGORY_LEANBACK_LAUNCHER else Intent.CATEGORY_LAUNCHER
-        val intent =
-          Intent(Intent.ACTION_MAIN).apply {
-            addCategory(category)
-            setClassName(pkg, "$pkg.MainActivity")
-          }
-        @Suppress("DEPRECATION")
-        shadowPm.addResolveInfoForIntent(
-          Intent(Intent.ACTION_MAIN).apply { addCategory(category) },
-          ResolveInfo().apply {
-            activityInfo = pkgInfo.activities!![0]
-            nonLocalizedLabel = label
-          },
-        )
-        shadowPm.addActivityIfNotPresent(intent.component)
-      }
-
-    val repo = AppRepository(context)
-    val apps = repo.loadAllApps()
-
-    val tvApp = apps.firstOrNull { it.packageName == tvPkg }
-    val sideloadApp = apps.firstOrNull { it.packageName == sideloadPkg }
-    val systemApp = apps.firstOrNull { it.packageName == sysPkg }
-
-    assertNotNull(tvApp)
-    assertTrue(tvApp!!.canUninstall)
-    assertTrue(tvApp.isLeanback)
-    assertEquals(1_700_000_000_000L, tvApp.firstInstallTime)
-
-    assertNotNull(sideloadApp)
-    assertTrue(sideloadApp!!.canUninstall)
-    assertTrue(sideloadApp.isSideloaded)
-
-    assertNotNull(systemApp)
-    assertFalse(systemApp!!.canUninstall)
+  fun `catalog covers UK Freeview, Sky Sports, Sky Cinema, News, Kids, and Regional channels`() {
+    val channels = UkChannelCatalog.allChannels
+    assertTrue(channels.size >= 100)
+    assertTrue(channels.any { it.name == "BBC One" && ChannelPlatform.FREEVIEW in it.platforms })
+    assertTrue(channels.any { it.name == "Sky Sports Main Event" && it.skyNumber == 401 })
+    assertTrue(channels.any { it.name == "Sky Cinema Premiere" && it.skyNumber == 301 })
+    assertTrue(channels.any { it.name == "BBC News" && it.category == ChannelCategory.NEWS })
+    assertTrue(channels.any { it.name == "CBBC" && it.category == ChannelCategory.KIDS })
+    assertTrue(channels.any { it.name == "STV" && it.category == ChannelCategory.REGIONAL })
   }
 
   @Test
-  fun `repository launches ACTION_DELETE intent to uninstall user app`() {
+  fun `stremio launcher opens Stremio with encoded search query`() {
     val appContext = ApplicationProvider.getApplicationContext<Application>()
-    val repo = AppRepository(appContext)
-    val userApp =
-      AppItem(
-        packageName = "com.example.removable",
-        activityName = ".MainActivity",
-        displayLabel = "Removable App",
-        isLeanback = true,
-        isSystem = false,
-        isUpdatedSystemApp = false,
-        isSideloaded = false,
-      )
+    val shadowPm = shadowOf(appContext.packageManager)
+    shadowPm.installPackage(PackageInfo().apply { packageName = "com.stremio.one" })
 
-    val started = repo.uninstallApp(userApp)
-    assertTrue(started)
+    val launcher = StremioLauncher(appContext)
+    assertTrue(launcher.isStremioInstalled())
 
-    val nextIntent = shadowOf(appContext).nextStartedActivity
-    assertNotNull(nextIntent)
-    assertEquals(Intent.ACTION_DELETE, nextIntent.action)
-    assertEquals("package:com.example.removable", nextIntent.dataString)
+    val launched = launcher.openSearchInStremio("Sky Sports Premier League")
+    assertTrue(launched)
+
+    val intent = shadowOf(appContext).nextStartedActivity
+    assertNotNull(intent)
+    assertEquals(Intent.ACTION_VIEW, intent.action)
+    assertEquals("com.stremio.one", intent.`package`)
+    assertEquals("stremio:///search?search=Sky%20Sports%20Premier%20League", intent.dataString)
   }
 
   @Test
-  fun `viewModel sorts apps across all sort orders and blocks system uninstall`() {
+  fun `epg repository parses XMLTV Now and Next programmes accurately`() {
+    val nowMs = 1_700_000_000_000L
+    val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+    val nowStart = fmt.format(Date(nowMs - 10 * 60_000L))
+    val nowEnd = fmt.format(Date(nowMs + 20 * 60_000L))
+    val nextEnd = fmt.format(Date(nowMs + 50 * 60_000L))
+
+    val xml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <tv>
+        <channel id="bbc1.uk">
+          <display-name>BBC One HD</display-name>
+        </channel>
+        <programme start="$nowStart" stop="$nowEnd" channel="bbc1.uk">
+          <title>BBC News at Ten</title>
+        </programme>
+        <programme start="$nowEnd" stop="$nextEnd" channel="bbc1.uk">
+          <title>Match of the Day</title>
+        </programme>
+      </tv>
+      """
+        .trimIndent()
+
+    val repo = UkEpgRepository()
+    val schedules =
+      repo.parseXmltvStream(
+        ByteArrayInputStream(xml.toByteArray()),
+        UkChannelCatalog.allChannels,
+        nowMs,
+      )
+
+    val bbcSchedule = schedules["bbc_one"]
+    assertNotNull(bbcSchedule)
+    assertEquals("BBC News at Ten", bbcSchedule!!.nowPlaying?.title)
+    assertEquals("Match of the Day", bbcSchedule.nextUp?.title)
+  }
+
+  @Test
+  fun `viewModel filters by category, search query, channel number, and sort mode`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
-    val vm = LauncherViewModel(app)
+    val vm = UkTvViewModel(app)
 
-    val alphaSys =
-      AppItem(
-        packageName = "com.example.alpha",
-        activityName = ".MainActivity",
-        displayLabel = "Alpha",
-        isLeanback = true,
-        isSystem = true,
-        isUpdatedSystemApp = false,
-        isSideloaded = false,
-        firstInstallTime = 100L,
-        lastUpdateTime = 300L,
-      )
-    val betaUser =
-      AppItem(
-        packageName = "com.example.beta",
-        activityName = ".MainActivity",
-        displayLabel = "Beta",
-        isLeanback = true,
-        isSystem = false,
-        isUpdatedSystemApp = false,
-        isSideloaded = false,
-        firstInstallTime = 500L,
-        lastUpdateTime = 200L,
-      )
-    val gammaUser =
-      AppItem(
-        packageName = "com.example.gamma",
-        activityName = ".MainActivity",
-        displayLabel = "Gamma",
-        isLeanback = false,
-        isSystem = false,
-        isUpdatedSystemApp = false,
-        isSideloaded = true,
-        firstInstallTime = 200L,
-        lastUpdateTime = 900L,
-      )
+    vm.selectCategory(ChannelCategory.SPORTS)
+    assertTrue(vm.uiState.value.visibleChannels.all { it.category == ChannelCategory.SPORTS })
+    assertTrue(vm.uiState.value.visibleChannels.any { it.name == "Sky Sports F1" })
 
-    val input = listOf(gammaUser, alphaSys, betaUser)
+    vm.selectCategory(ChannelCategory.ALL)
+    vm.setSearchQuery("401")
+    assertTrue(vm.uiState.value.visibleChannels.any { it.name == "Sky Sports Main Event" })
 
-    assertEquals(
-      listOf("Alpha", "Beta", "Gamma"),
-      vm.sortApps(input, AppSortOrder.NAME_ASC).map { it.displayLabel },
-    )
-    assertEquals(
-      listOf("Gamma", "Beta", "Alpha"),
-      vm.sortApps(input, AppSortOrder.NAME_DESC).map { it.displayLabel },
-    )
-    assertEquals(
-      listOf("Beta", "Gamma", "Alpha"),
-      vm.sortApps(input, AppSortOrder.RECENTLY_INSTALLED).map { it.displayLabel },
-    )
-    assertEquals(
-      listOf("Gamma", "Alpha", "Beta"),
-      vm.sortApps(input, AppSortOrder.RECENTLY_UPDATED).map { it.displayLabel },
-    )
-    assertEquals(
-      listOf("Beta", "Gamma", "Alpha"),
-      vm.sortApps(input, AppSortOrder.USER_APPS_FIRST).map { it.displayLabel },
-    )
-
-    vm.setSortOrder(AppSortOrder.RECENTLY_INSTALLED)
-    assertEquals(AppSortOrder.RECENTLY_INSTALLED, vm.uiState.value.sortOrder)
-
-    vm.uninstallApp(alphaSys)
-    assertTrue(vm.uiState.value.statusMessage?.contains("system app") == true)
+    vm.setSearchQuery("")
+    vm.setSortMode(ChannelSortMode.NAME_ASC)
+    val names = vm.uiState.value.visibleChannels.map { it.name.lowercase(Locale.UK) }
+    assertEquals(names.sorted(), names)
   }
 
   @Test
-  fun `app list row supports open and uninstall for user apps`() {
-    var opened = false
-    var uninstalled = false
-    val userApp =
-      AppItem(
-        packageName = "com.example.player",
-        activityName = ".MainActivity",
-        displayLabel = "Media Player",
-        isLeanback = true,
-        isSystem = false,
-        isUpdatedSystemApp = false,
-        isSideloaded = false,
+  fun `channel card shows live programme and triggers Stremio search on click`() {
+    var clicked = false
+    val bbcOne =
+      UkChannel(
+        id = "bbc_one",
+        name = "BBC One",
+        searchTerm = "BBC One",
+        category = ChannelCategory.ENTERTAINMENT,
+        platforms = setOf(ChannelPlatform.FREEVIEW, ChannelPlatform.SKY),
+        freeviewNumber = 1,
+        skyNumber = 101,
+        nowPlaying = LiveProgramme("Doctor Who", 1_700_000_000_000L, 1_700_003_600_000L),
       )
 
     composeTestRule.setContent {
-      AppListRow(
-        app = userApp,
-        sortOrder = AppSortOrder.NAME_ASC,
-        iconCache = null,
-        onOpen = { opened = true },
-        onUninstall = { uninstalled = true },
+      UkChannelCard(channel = bbcOne, onClick = { clicked = true })
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("channel_bbc_one").assertIsDisplayed()
+    composeTestRule.onNodeWithText("BBC One").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("channel_bbc_one").performClick()
+    assertTrue(clicked)
+  }
+
+  @Test
+  fun `click to type search field stays non-editable until clicked`() {
+    composeTestRule.setContent {
+      ClickToTypeSearchField(
+        value = "",
+        onValueChange = {},
+        modifier = Modifier.testTag("search_field"),
       )
     }
 
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("open_com.example.player").assertIsDisplayed().performClick()
-    composeTestRule.onNodeWithTag("uninstall_com.example.player").assertIsDisplayed().performClick()
-    assertTrue(opened)
-    assertTrue(uninstalled)
-  }
-
-  @Test
-  fun `app list row hides uninstall button for system apps`() {
-    val systemApp =
-      AppItem(
-        packageName = "com.example.sys",
-        activityName = ".MainActivity",
-        displayLabel = "System Settings",
-        isLeanback = true,
-        isSystem = true,
-        isUpdatedSystemApp = false,
-        isSideloaded = false,
-      )
-
-    composeTestRule.setContent {
-      AppListRow(
-        app = systemApp,
-        sortOrder = AppSortOrder.NAME_ASC,
-        iconCache = null,
-        onOpen = {},
-        onUninstall = {},
-      )
-    }
-
+    val isEditable = SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)
+    composeTestRule.onNodeWithTag("search_field").assert(!isEditable)
+    composeTestRule.onNodeWithTag("search_field").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("open_com.example.sys").assertIsDisplayed()
-    assertEquals(
-      0,
-      composeTestRule.onAllNodesWithTag("uninstall_com.example.sys").fetchSemanticsNodes().size,
-    )
+    composeTestRule.onNodeWithTag("search_field").assert(isEditable)
   }
 }

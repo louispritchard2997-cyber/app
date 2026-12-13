@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Louis TV</string>
-    <string name="no_apps_found">No applications found</string>
+    <string name="app_name">TV APP</string>
+    <string name="no_channels_found">No matching UK channels found</string>
 </resources>

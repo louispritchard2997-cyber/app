@@ -1,6 +1,6 @@
 {
-  "name": "Louis TV",
-  "description": "Simple Android TV and Amazon Fire Stick app browser to open and uninstall apps.",
+  "name": "TV APP",
+  "description": "Live UK TV channel guide (Freeview, Sky, Sports, Movies, News) with instant Stremio search.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

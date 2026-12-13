@@ -1,12 +1,14 @@
 package com.example.ui
 
 import android.view.KeyEvent as NativeKeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,19 +24,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,25 +60,26 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.launcher.AppIconCache
-import com.example.launcher.AppItem
-import com.example.launcher.AppSortOrder
-import com.example.launcher.LauncherViewModel
+import com.example.tv.ChannelCategory
+import com.example.tv.ChannelPlatform
+import com.example.tv.UkChannel
+import com.example.tv.UkTvViewModel
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.FocusRingWhite
 import com.example.ui.theme.NavyCard
@@ -85,17 +95,13 @@ import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 private val CardShape = RoundedCornerShape(14.dp)
-private val IconBoxShape = RoundedCornerShape(11.dp)
-private val UninstallRed = Color(0xFFFF6B7A)
-private val UninstallFill = Color(0x2ED93848)
-private val UninstallFocusedFill = Color(0xFFD93848)
+private val LogoShape = RoundedCornerShape(11.dp)
+private val LiveGreen = Color(0xFF22C55E)
 
-private val NavyBackdropBrush =
+private val UkTvBackdropBrush =
   Brush.linearGradient(
     colors = listOf(NavyDeepest, NavyMid, NavySurface, NavyDeepest),
     start = Offset(0f, 0f),
@@ -103,153 +109,216 @@ private val NavyBackdropBrush =
   )
 
 @Composable
-fun HomeScreen(viewModel: LauncherViewModel) {
+fun HomeScreen(viewModel: UkTvViewModel) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-  val onOpen = remember(viewModel) { { app: AppItem -> viewModel.openApp(app) } }
-  val onUninstall = remember(viewModel) { { app: AppItem -> viewModel.uninstallApp(app) } }
-  val onSelectSort = remember(viewModel) { { order: AppSortOrder -> viewModel.setSortOrder(order) } }
-  val onRefresh = remember(viewModel) { { viewModel.refreshApps() } }
+  val onOpenChannel =
+    remember(viewModel) { { ch: UkChannel -> viewModel.openChannelInStremio(ch) } }
+  val onSelectCategory =
+    remember(viewModel) { { cat: ChannelCategory -> viewModel.selectCategory(cat) } }
+  val onCycleSort = remember(viewModel) { { viewModel.cycleSortMode() } }
+  val onToggleSearch = remember(viewModel) { { viewModel.toggleSearchBar() } }
+  val onRefreshEpg = remember(viewModel) { { viewModel.refreshLiveGuide(force = true) } }
 
-  val listState = rememberLazyListState()
-  val firstAppFocus = remember { FocusRequester() }
+  val gridState = rememberLazyGridState()
+  val firstChannelFocus = remember { FocusRequester() }
   var didInitialFocus by remember { mutableStateOf(false) }
+
+  BackHandler(enabled = uiState.showSearchBar) {
+    viewModel.toggleSearchBar(false)
+  }
 
   LaunchedEffect(uiState.statusMessage) {
     if (uiState.statusMessage != null) {
-      delay(2400L)
+      delay(2800L)
       viewModel.clearStatusMessage()
     }
   }
 
-  LaunchedEffect(uiState.isLoading, uiState.visibleApps.isNotEmpty()) {
-    if (!uiState.isLoading && uiState.visibleApps.isNotEmpty() && !didInitialFocus) {
+  LaunchedEffect(uiState.visibleChannels.isNotEmpty()) {
+    if (uiState.visibleChannels.isNotEmpty() && !didInitialFocus) {
       didInitialFocus = true
       try {
-        firstAppFocus.requestFocus()
+        firstChannelFocus.requestFocus()
       } catch (_: Exception) {
       }
     }
   }
 
-  LaunchedEffect(uiState.sortOrder) {
-    if (uiState.visibleApps.isNotEmpty()) {
-      listState.scrollToItem(0)
+  LaunchedEffect(uiState.selectedCategory, uiState.sortMode) {
+    if (uiState.visibleChannels.isNotEmpty()) {
+      gridState.scrollToItem(0)
     }
   }
 
-  Box(
+  BoxWithConstraints(
     modifier =
       Modifier.fillMaxSize()
-        .background(NavyBackdropBrush)
+        .background(UkTvBackdropBrush)
         .windowInsetsPadding(WindowInsets.safeDrawing),
     contentAlignment = Alignment.TopCenter,
   ) {
+    val isCompact = maxWidth < 600.dp
+    val columns = if (isCompact) 1 else 2
+
     Column(
       modifier =
-        Modifier.widthIn(max = 920.dp)
+        Modifier.widthIn(max = 1120.dp)
           .fillMaxSize()
-          .padding(horizontal = 24.dp, vertical = 18.dp),
+          .padding(horizontal = if (isCompact) 16.dp else 32.dp, vertical = 18.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
           Image(
-            painter = painterResource(R.drawable.ic_louis_tv_mark_1797122728797),
+            painter = painterResource(R.drawable.ic_tv_app_mark_1797134119669),
             contentDescription = stringResource(R.string.app_name),
             contentScale = ContentScale.Crop,
             modifier =
-              Modifier.size(42.dp)
-                .clip(IconBoxShape)
-                .border(1.dp, Color.White.copy(alpha = 0.16f), IconBoxShape),
+              Modifier.size(44.dp)
+                .clip(LogoShape)
+                .border(1.dp, Color.White.copy(alpha = 0.18f), LogoShape),
           )
           Spacer(modifier = Modifier.width(12.dp))
           Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = stringResource(R.string.app_name),
+                style =
+                  MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = if (isCompact) 20.sp else 24.sp
+                  ),
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+              )
+              if (uiState.epgMatchedCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                  modifier =
+                    Modifier.clip(CircleShape)
+                      .background(LiveGreen.copy(alpha = 0.18f))
+                      .border(1.dp, LiveGreen.copy(alpha = 0.6f), CircleShape)
+                      .padding(horizontal = 8.dp, vertical = 2.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(LiveGreen))
+                  Spacer(modifier = Modifier.width(5.dp))
+                  Text(
+                    text = "LIVE",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp),
+                    color = LiveGreen,
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
+              }
+            }
             Text(
-              text = stringResource(R.string.app_name),
-              style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
-              color = TextPrimary,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-              text = "${uiState.allApps.size} apps · ${uiState.userAppCount} uninstallable",
-              style = MaterialTheme.typography.bodyMedium,
+              text = "${uiState.visibleChannels.size} UK channels · ${uiState.epgStatusText}",
+              style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
               color = TextSecondary.copy(alpha = 0.80f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
 
-        ActionPillButton(
-          text = "Refresh",
-          icon = Icons.Rounded.Refresh,
-          contentDescription = "Refresh app list",
-          bgColor = NavyCard,
-          focusedBgColor = FocusRingWhite,
-          fgColor = TextPrimary,
-          focusedFgColor = NavyDeepest,
-          borderColor = PanelBorder,
-          onClick = onRefresh,
-          modifier = Modifier.testTag("refresh_button"),
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          HeaderPillButton(
+            text = if (isCompact) null else uiState.sortMode.label,
+            icon = null,
+            contentDescription = "Sort channels: ${uiState.sortMode.label}",
+            isActive = false,
+            onClick = onCycleSort,
+            modifier = Modifier.testTag("sort_button"),
+            fallbackText = uiState.sortMode.label,
+          )
+
+          HeaderPillButton(
+            text = if (isCompact) null else if (uiState.showSearchBar) "Close" else "Search",
+            icon = if (uiState.showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
+            contentDescription = if (uiState.showSearchBar) "Close search" else "Search channels",
+            isActive = uiState.showSearchBar,
+            onClick = onToggleSearch,
+            modifier = Modifier.testTag("search_button"),
+          )
+
+          HeaderPillButton(
+            text = if (isCompact) null else if (uiState.isLoadingEpg) "Updating" else "Refresh",
+            icon = Icons.Rounded.Refresh,
+            contentDescription = "Refresh live TV guide",
+            isActive = uiState.isLoadingEpg,
+            onClick = onRefreshEpg,
+            modifier = Modifier.testTag("refresh_button"),
+          )
+        }
+      }
+
+      if (uiState.showSearchBar) {
+        Spacer(modifier = Modifier.height(12.dp))
+        ClickToTypeSearchField(
+          value = uiState.searchQuery,
+          onValueChange = { viewModel.setSearchQuery(it) },
+          modifier = Modifier.fillMaxWidth().testTag("channel_search_input"),
         )
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(12.dp))
 
       LazyRow(
-        modifier = Modifier.fillMaxWidth().testTag("sort_bar"),
+        modifier = Modifier.fillMaxWidth().testTag("category_bar"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        items(AppSortOrder.entries, key = { it.name }) { order ->
-          SortChip(
-            label = order.label,
-            selected = uiState.sortOrder == order,
-            onClick = { onSelectSort(order) },
-            modifier = Modifier.testTag("sort_${order.name}"),
+        items(ChannelCategory.entries, key = { it.name }) { category ->
+          CategoryPill(
+            label = category.label,
+            selected = uiState.selectedCategory == category,
+            onClick = { onSelectCategory(category) },
+            modifier = Modifier.testTag("cat_${category.name}"),
           )
         }
       }
 
       Spacer(modifier = Modifier.height(14.dp))
 
-      when {
-        uiState.isLoading -> {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = AccentBlue)
-          }
-        }
-        uiState.visibleApps.isEmpty() -> {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+      if (uiState.visibleChannels.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-              text = stringResource(R.string.no_apps_found),
+              text = stringResource(R.string.no_channels_found),
               style = MaterialTheme.typography.titleLarge,
               color = TextSecondary,
             )
+            if (uiState.isLoadingEpg) {
+              Spacer(modifier = Modifier.height(12.dp))
+              CircularProgressIndicator(color = AccentBlue)
+            }
           }
         }
-        else -> {
-          LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().testTag("apps_list"),
-            contentPadding = PaddingValues(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            itemsIndexed(
-              items = uiState.visibleApps,
-              key = { _, app -> app.packageName },
-            ) { index, app ->
-              AppListRow(
-                app = app,
-                sortOrder = uiState.sortOrder,
-                iconCache = viewModel.iconCache,
-                focusRequester = if (index == 0) firstAppFocus else null,
-                onOpen = onOpen,
-                onUninstall = onUninstall,
-              )
-            }
+      } else {
+        LazyVerticalGrid(
+          state = gridState,
+          columns = GridCells.Fixed(columns),
+          contentPadding = PaddingValues(vertical = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxSize().testTag("channels_grid"),
+        ) {
+          itemsIndexed(
+            items = uiState.visibleChannels,
+            key = { _, channel -> channel.id },
+          ) { index, channel ->
+            UkChannelCard(
+              channel = channel,
+              focusRequester = if (index == 0) firstChannelFocus else null,
+              onClick = { onOpenChannel(channel) },
+            )
           }
         }
       }
@@ -272,7 +341,157 @@ fun HomeScreen(viewModel: LauncherViewModel) {
 }
 
 @Composable
-private fun SortChip(
+fun UkChannelCard(
+  channel: UkChannel,
+  focusRequester: FocusRequester? = null,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var isFocused by remember { mutableStateOf(false) }
+  val accentColor = remember(channel.accentColorHex) { Color(channel.accentColorHex) }
+
+  val channelNumBadge =
+    remember(channel.freeviewNumber, channel.skyNumber) {
+      when {
+        channel.freeviewNumber != null -> "CH ${channel.freeviewNumber}"
+        channel.skyNumber != null -> "SKY ${channel.skyNumber}"
+        else -> "UK TV"
+      }
+    }
+
+  val platformLabel =
+    remember(channel.platforms, channel.freeviewNumber, channel.skyNumber) {
+      buildString {
+        if (ChannelPlatform.FREEVIEW in channel.platforms) {
+          append("Freeview")
+          if (channel.freeviewNumber != null) append(" ${channel.freeviewNumber}")
+        }
+        if (ChannelPlatform.SKY in channel.platforms) {
+          if (isNotEmpty()) append(" · ")
+          append("Sky")
+          if (channel.skyNumber != null) append(" ${channel.skyNumber}")
+        }
+      }
+    }
+
+  val programmeLine =
+    remember(channel.nowPlaying, channel.nextUp, channel.category, platformLabel) {
+      val now = channel.nowPlaying
+      if (now != null) {
+        val timeFmt = SimpleDateFormat("HH:mm", Locale.UK)
+        val range = "${timeFmt.format(Date(now.startMillis))}–${timeFmt.format(Date(now.endMillis))}"
+        "On now ($range): ${now.title}"
+      } else {
+        "$platformLabel · ${channel.category.label}"
+      }
+    }
+
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .defaultMinSize(minHeight = 72.dp)
+        .clip(CardShape)
+        .background(if (isFocused) NavyCardFocused else NavyCard.copy(alpha = 0.80f))
+        .border(
+          width = if (isFocused) 2.dp else 1.dp,
+          color = if (isFocused) FocusRingWhite else PanelBorder,
+          shape = CardShape,
+        )
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        .onFocusChanged { isFocused = it.isFocused }
+        .onPreviewKeyEvent { event ->
+          val code = event.nativeKeyEvent.keyCode
+          val isSelect =
+            code == NativeKeyEvent.KEYCODE_DPAD_CENTER ||
+              code == NativeKeyEvent.KEYCODE_ENTER ||
+              code == NativeKeyEvent.KEYCODE_NUMPAD_ENTER
+          if (isSelect) {
+            if (event.type == KeyEventType.KeyUp) {
+              onClick()
+            }
+            true
+          } else {
+            false
+          }
+        }
+        .clickable(onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 12.dp)
+        .testTag("channel_${channel.id}"),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+      modifier =
+        Modifier.width(72.dp)
+          .height(46.dp)
+          .clip(LogoShape)
+          .background(accentColor.copy(alpha = 0.16f))
+          .border(1.dp, accentColor.copy(alpha = 0.55f), LogoShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = channelNumBadge,
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+        color = TextPrimary,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+      )
+    }
+
+    Spacer(modifier = Modifier.width(12.dp))
+
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = channel.name,
+        style = MaterialTheme.typography.titleMedium,
+        color = TextPrimary,
+        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(modifier = Modifier.height(2.dp))
+      Text(
+        text = programmeLine,
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+        color =
+          when {
+            channel.nowPlaying != null -> AccentBlue
+            isFocused -> TextSecondary
+            else -> TextMuted
+          },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+
+    Spacer(modifier = Modifier.width(10.dp))
+
+    Row(
+      modifier =
+        Modifier.clip(CircleShape)
+          .background(if (isFocused) FocusRingWhite else AccentBlue.copy(alpha = 0.18f))
+          .padding(horizontal = 12.dp, vertical = 7.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.PlayArrow,
+        contentDescription = "Search ${channel.name} in Stremio",
+        tint = if (isFocused) NavyDeepest else AccentBlue,
+        modifier = Modifier.size(16.dp),
+      )
+      Spacer(modifier = Modifier.width(3.dp))
+      Text(
+        text = "Stremio",
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+        color = if (isFocused) NavyDeepest else AccentBlue,
+        fontWeight = FontWeight.SemiBold,
+      )
+    }
+  }
+}
+
+@Composable
+private fun CategoryPill(
   label: String,
   selected: Boolean,
   onClick: () -> Unit,
@@ -283,7 +502,7 @@ private fun SortChip(
   val bgColor =
     when {
       isFocused -> FocusRingWhite
-      selected -> AccentBlue.copy(alpha = 0.22f)
+      selected -> AccentBlue.copy(alpha = 0.24f)
       else -> NavyCard.copy(alpha = 0.60f)
     }
   val borderColor =
@@ -323,7 +542,7 @@ private fun SortChip(
           }
         }
         .clickable(onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 10.dp),
+        .padding(horizontal = 15.dp, vertical = 10.dp),
     contentAlignment = Alignment.Center,
   ) {
     Text(
@@ -336,181 +555,44 @@ private fun SortChip(
 }
 
 @Composable
-fun AppListRow(
-  app: AppItem,
-  sortOrder: AppSortOrder,
-  iconCache: AppIconCache?,
-  focusRequester: FocusRequester? = null,
-  onOpen: (AppItem) -> Unit,
-  onUninstall: (AppItem) -> Unit,
-) {
-  var openFocused by remember { mutableStateOf(false) }
-  var icon by
-    remember(app.packageName, app.activityName) {
-      mutableStateOf<ImageBitmap?>(iconCache?.getCached(app))
-    }
-
-  LaunchedEffect(app.packageName, app.activityName) {
-    if (icon == null && iconCache != null) {
-      icon = withContext(Dispatchers.IO) { iconCache.get(app) }
-    }
-  }
-
-  val subtitle =
-    remember(app, sortOrder) {
-      buildAppSubtitle(app, sortOrder)
-    }
-
-  Row(
-    modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Row(
-      modifier =
-        Modifier.weight(1f)
-          .defaultMinSize(minHeight = 66.dp)
-          .clip(CardShape)
-          .background(if (openFocused) NavyCardFocused else NavyCard.copy(alpha = 0.78f))
-          .border(
-            width = if (openFocused) 2.dp else 1.dp,
-            color = if (openFocused) FocusRingWhite else PanelBorder,
-            shape = CardShape,
-          )
-          .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-          .onFocusChanged { openFocused = it.isFocused }
-          .onPreviewKeyEvent { event ->
-            val code = event.nativeKeyEvent.keyCode
-            val isSelect =
-              code == NativeKeyEvent.KEYCODE_DPAD_CENTER ||
-                code == NativeKeyEvent.KEYCODE_ENTER ||
-                code == NativeKeyEvent.KEYCODE_NUMPAD_ENTER
-            if (isSelect) {
-              if (event.type == KeyEventType.KeyUp) {
-                onOpen(app)
-              }
-              true
-            } else {
-              false
-            }
-          }
-          .clickable { onOpen(app) }
-          .padding(horizontal = 14.dp, vertical = 10.dp)
-          .testTag("open_${app.packageName}"),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Box(
-        modifier =
-          Modifier.size(46.dp)
-            .clip(IconBoxShape)
-            .background(Color(0xFF0A1324))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), IconBoxShape),
-        contentAlignment = Alignment.Center,
-      ) {
-        val currentIcon = icon
-        if (currentIcon != null) {
-          Image(
-            bitmap = currentIcon,
-            contentDescription = app.displayLabel,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(34.dp),
-          )
-        } else {
-          Icon(
-            painter = painterResource(R.drawable.ic_apps),
-            contentDescription = app.displayLabel,
-            tint = TextSecondary,
-            modifier = Modifier.size(26.dp),
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.width(14.dp))
-
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = app.displayLabel,
-          style = MaterialTheme.typography.titleMedium,
-          color = TextPrimary,
-          fontWeight = if (openFocused) FontWeight.SemiBold else FontWeight.Medium,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = subtitle,
-          style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-          color = if (openFocused) TextSecondary else TextMuted,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      Spacer(modifier = Modifier.width(12.dp))
-
-      Box(
-        modifier =
-          Modifier.clip(CircleShape)
-            .background(if (openFocused) FocusRingWhite else AccentBlue.copy(alpha = 0.16f))
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = "Open",
-          style = MaterialTheme.typography.labelLarge,
-          color = if (openFocused) NavyDeepest else AccentBlue,
-          fontWeight = FontWeight.SemiBold,
-        )
-      }
-    }
-
-    if (app.canUninstall) {
-      ActionPillButton(
-        text = if (app.isUpdatedSystemApp) "Uninstall Updates" else "Uninstall",
-        icon = Icons.Rounded.Delete,
-        contentDescription = "Uninstall ${app.displayLabel}",
-        bgColor = UninstallFill,
-        focusedBgColor = UninstallFocusedFill,
-        fgColor = UninstallRed,
-        focusedFgColor = Color.White,
-        borderColor = UninstallRed.copy(alpha = 0.42f),
-        shape = CardShape,
-        minHeight = 66.dp,
-        onClick = { onUninstall(app) },
-        modifier = Modifier.testTag("uninstall_${app.packageName}"),
-      )
-    }
-  }
-}
-
-@Composable
-private fun ActionPillButton(
-  text: String,
-  icon: ImageVector,
+private fun HeaderPillButton(
+  text: String?,
+  icon: ImageVector?,
   contentDescription: String,
-  bgColor: Color,
-  focusedBgColor: Color,
-  fgColor: Color,
-  focusedFgColor: Color,
-  borderColor: Color,
+  isActive: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  shape: RoundedCornerShape = CircleShape,
-  minHeight: androidx.compose.ui.unit.Dp = 48.dp,
+  fallbackText: String? = null,
 ) {
   var isFocused by remember { mutableStateOf(false) }
-  val activeFg = if (isFocused) focusedFgColor else fgColor
+  val bgColor =
+    when {
+      isFocused -> FocusRingWhite
+      isActive -> AccentBlue.copy(alpha = 0.22f)
+      else -> NavyCard.copy(alpha = 0.72f)
+    }
+  val borderColor =
+    when {
+      isFocused -> FocusRingWhite
+      isActive -> AccentBlue.copy(alpha = 0.85f)
+      else -> PanelBorder
+    }
+  val fgColor =
+    when {
+      isFocused -> NavyDeepest
+      isActive -> AccentBlue
+      else -> TextPrimary
+    }
+
+  val displayLabel = text ?: if (icon == null) fallbackText else null
 
   Row(
     modifier =
       modifier
-        .defaultMinSize(minHeight = minHeight)
-        .clip(shape)
-        .background(if (isFocused) focusedBgColor else bgColor)
-        .border(
-          width = if (isFocused) 2.dp else 1.dp,
-          color = if (isFocused) FocusRingWhite else borderColor,
-          shape = shape,
-        )
+        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .clip(CircleShape)
+        .background(bgColor)
+        .border(width = if (isFocused) 2.dp else 1.dp, color = borderColor, shape = CircleShape)
         .onFocusChanged { isFocused = it.isFocused }
         .onPreviewKeyEvent { event ->
           val code = event.nativeKeyEvent.keyCode
@@ -528,41 +610,143 @@ private fun ActionPillButton(
           }
         }
         .clickable(onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 10.dp),
+        .padding(horizontal = if (displayLabel != null) 14.dp else 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = activeFg,
-      modifier = Modifier.size(18.dp),
-    )
-    Spacer(modifier = Modifier.width(6.dp))
-    Text(
-      text = text,
-      style = MaterialTheme.typography.labelLarge,
-      color = activeFg,
-      fontWeight = FontWeight.SemiBold,
-    )
+    if (icon != null) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = fgColor,
+        modifier = Modifier.size(18.dp),
+      )
+      if (displayLabel != null) {
+        Spacer(modifier = Modifier.width(6.dp))
+      }
+    }
+    if (displayLabel != null) {
+      Text(
+        text = displayLabel,
+        style = MaterialTheme.typography.labelLarge,
+        color = fgColor,
+        fontWeight = FontWeight.SemiBold,
+      )
+    }
   }
 }
 
-private fun buildAppSubtitle(app: AppItem, sortOrder: AppSortOrder): String {
-  val kind =
-    when {
-      app.isSideloaded -> "Sideloaded"
-      app.canUninstall -> "Installed"
-      else -> "System app"
+@Composable
+fun ClickToTypeSearchField(
+  value: String,
+  onValueChange: (String) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var isEditing by remember { mutableStateOf(false) }
+  var isFocused by remember { mutableStateOf(false) }
+  var editHadFocus by remember { mutableStateOf(false) }
+  val editFocusRequester = remember { FocusRequester() }
+  val keyboardController = LocalSoftwareKeyboardController.current
+
+  BackHandler(enabled = isEditing) {
+    isEditing = false
+    editHadFocus = false
+    keyboardController?.hide()
+  }
+
+  LaunchedEffect(isEditing) {
+    if (isEditing) {
+      editHadFocus = false
+      try {
+        editFocusRequester.requestFocus()
+        keyboardController?.show()
+      } catch (_: Exception) {
+      }
     }
-  val formatter = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-  return when {
-    sortOrder == AppSortOrder.RECENTLY_INSTALLED && app.firstInstallTime > 0L ->
-      "$kind · Installed ${formatter.format(Date(app.firstInstallTime))}"
-    sortOrder == AppSortOrder.RECENTLY_UPDATED && app.lastUpdateTime > 0L ->
-      "$kind · Updated ${formatter.format(Date(app.lastUpdateTime))}"
-    app.firstInstallTime > 0L && app.canUninstall ->
-      "$kind · ${formatter.format(Date(app.firstInstallTime))}"
-    else -> kind
+  }
+
+  if (isEditing) {
+    OutlinedTextField(
+      value = value,
+      onValueChange = onValueChange,
+      singleLine = true,
+      label = { Text("Search UK channels or shows") },
+      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+      keyboardActions =
+        KeyboardActions(
+          onSearch = {
+            isEditing = false
+            editHadFocus = false
+            keyboardController?.hide()
+          },
+          onDone = {
+            isEditing = false
+            editHadFocus = false
+            keyboardController?.hide()
+          },
+        ),
+      colors =
+        OutlinedTextFieldDefaults.colors(
+          focusedTextColor = TextPrimary,
+          unfocusedTextColor = TextPrimary,
+          focusedBorderColor = AccentBlue,
+          unfocusedBorderColor = PanelBorder,
+          focusedLabelColor = AccentBlue,
+          unfocusedLabelColor = TextSecondary,
+          cursorColor = AccentBlue,
+        ),
+      modifier =
+        modifier
+          .focusRequester(editFocusRequester)
+          .onFocusChanged { state ->
+            if (state.isFocused) {
+              editHadFocus = true
+            } else if (editHadFocus) {
+              isEditing = false
+              editHadFocus = false
+              keyboardController?.hide()
+            }
+          },
+    )
+  } else {
+    Box(
+      modifier =
+        modifier
+          .defaultMinSize(minHeight = 52.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .background(if (isFocused) NavyCardFocused else NavyCard.copy(alpha = 0.72f))
+          .border(
+            width = if (isFocused) 2.dp else 1.dp,
+            color = if (isFocused) FocusRingWhite else PanelBorder,
+            shape = RoundedCornerShape(12.dp),
+          )
+          .onFocusChanged { isFocused = it.isFocused }
+          .onPreviewKeyEvent { keyEvent ->
+            val code = keyEvent.nativeKeyEvent.keyCode
+            val isSelect =
+              code == NativeKeyEvent.KEYCODE_DPAD_CENTER ||
+                code == NativeKeyEvent.KEYCODE_ENTER ||
+                code == NativeKeyEvent.KEYCODE_NUMPAD_ENTER
+            if (isSelect) {
+              if (keyEvent.type == KeyEventType.KeyUp) {
+                isEditing = true
+              }
+              true
+            } else {
+              false
+            }
+          }
+          .clickable { isEditing = true }
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+      contentAlignment = Alignment.CenterStart,
+    ) {
+      Text(
+        text = value.ifBlank { "Click or press OK to type channel name or number..." },
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (value.isBlank()) TextMuted else TextPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
