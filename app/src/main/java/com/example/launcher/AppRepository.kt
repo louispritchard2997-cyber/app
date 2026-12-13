@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
@@ -58,11 +59,12 @@ class AppRepository(context: Context) {
         val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
         val pkg = activityInfo.packageName
         val label =
-          resolveInfo.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() } ?: pkg
+          resolveInfo.loadLabel(pm).toString().trim().ifEmpty { pkg }
         val appFlags = activityInfo.applicationInfo?.flags ?: 0
         val isSystem = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0
         val isUpdatedSystem = (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
         val isSideloaded = !isSystem && !isLeanback
+        val pkgInfo = getPackageInfoCompat(pkg)
 
         AppItem(
           packageName = pkg,
@@ -72,6 +74,8 @@ class AppRepository(context: Context) {
           isSystem = isSystem,
           isUpdatedSystemApp = isUpdatedSystem,
           isSideloaded = isSideloaded,
+          firstInstallTime = pkgInfo?.firstInstallTime ?: 0L,
+          lastUpdateTime = pkgInfo?.lastUpdateTime ?: 0L,
         )
       }
       .sortedBy { it.displayLabel.lowercase(Locale.getDefault()) }
@@ -132,6 +136,19 @@ class AppRepository(context: Context) {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     return tryStartActivity(intent)
+  }
+
+  private fun getPackageInfoCompat(packageName: String): PackageInfo? {
+    return try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))
+      } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(packageName, 0)
+      }
+    } catch (_: Exception) {
+      null
+    }
   }
 
   private fun tryStartActivity(intent: Intent): Boolean {

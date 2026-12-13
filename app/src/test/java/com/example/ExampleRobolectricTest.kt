@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.launcher.AppItem
 import com.example.launcher.AppRepository
+import com.example.launcher.AppSortOrder
 import com.example.launcher.LauncherViewModel
 import com.example.ui.AppListRow
 import org.junit.Assert.assertEquals
@@ -42,7 +43,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `repository detects apps and distinguishes system vs uninstallable`() {
+  fun `repository detects apps, timestamps, and distinguishes system vs uninstallable`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val shadowPm = shadowOf(context.packageManager)
 
@@ -55,7 +56,7 @@ class ExampleRobolectricTest {
         Triple(sideloadPkg, "Sideloaded Tool", Pair(false, 0)),
         Triple(sysPkg, "Built-in System", Pair(true, ApplicationInfo.FLAG_SYSTEM)),
       )
-      .forEach { (pkg, label, flagsPair) ->
+      .forEachIndexed { idx, (pkg, label, flagsPair) ->
         val (isLeanback, flagsValue) = flagsPair
         val appInfo =
           ApplicationInfo().apply {
@@ -68,6 +69,8 @@ class ExampleRobolectricTest {
           PackageInfo().apply {
             packageName = pkg
             applicationInfo = appInfo
+            firstInstallTime = 1_700_000_000_000L + idx * 100_000L
+            lastUpdateTime = 1_700_000_500_000L + idx * 100_000L
             activities =
               arrayOf(
                 ActivityInfo().apply {
@@ -107,6 +110,7 @@ class ExampleRobolectricTest {
     assertNotNull(tvApp)
     assertTrue(tvApp!!.canUninstall)
     assertTrue(tvApp.isLeanback)
+    assertEquals(1_700_000_000_000L, tvApp.firstInstallTime)
 
     assertNotNull(sideloadApp)
     assertTrue(sideloadApp!!.canUninstall)
@@ -141,21 +145,74 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `viewModel blocks uninstalling system apps with clear message`() {
+  fun `viewModel sorts apps across all sort orders and blocks system uninstall`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val vm = LauncherViewModel(app)
-    val systemApp =
+
+    val alphaSys =
       AppItem(
-        packageName = "com.example.sys",
+        packageName = "com.example.alpha",
         activityName = ".MainActivity",
-        displayLabel = "System Core",
+        displayLabel = "Alpha",
         isLeanback = true,
         isSystem = true,
         isUpdatedSystemApp = false,
         isSideloaded = false,
+        firstInstallTime = 100L,
+        lastUpdateTime = 300L,
+      )
+    val betaUser =
+      AppItem(
+        packageName = "com.example.beta",
+        activityName = ".MainActivity",
+        displayLabel = "Beta",
+        isLeanback = true,
+        isSystem = false,
+        isUpdatedSystemApp = false,
+        isSideloaded = false,
+        firstInstallTime = 500L,
+        lastUpdateTime = 200L,
+      )
+    val gammaUser =
+      AppItem(
+        packageName = "com.example.gamma",
+        activityName = ".MainActivity",
+        displayLabel = "Gamma",
+        isLeanback = false,
+        isSystem = false,
+        isUpdatedSystemApp = false,
+        isSideloaded = true,
+        firstInstallTime = 200L,
+        lastUpdateTime = 900L,
       )
 
-    vm.uninstallApp(systemApp)
+    val input = listOf(gammaUser, alphaSys, betaUser)
+
+    assertEquals(
+      listOf("Alpha", "Beta", "Gamma"),
+      vm.sortApps(input, AppSortOrder.NAME_ASC).map { it.displayLabel },
+    )
+    assertEquals(
+      listOf("Gamma", "Beta", "Alpha"),
+      vm.sortApps(input, AppSortOrder.NAME_DESC).map { it.displayLabel },
+    )
+    assertEquals(
+      listOf("Beta", "Gamma", "Alpha"),
+      vm.sortApps(input, AppSortOrder.RECENTLY_INSTALLED).map { it.displayLabel },
+    )
+    assertEquals(
+      listOf("Gamma", "Alpha", "Beta"),
+      vm.sortApps(input, AppSortOrder.RECENTLY_UPDATED).map { it.displayLabel },
+    )
+    assertEquals(
+      listOf("Beta", "Gamma", "Alpha"),
+      vm.sortApps(input, AppSortOrder.USER_APPS_FIRST).map { it.displayLabel },
+    )
+
+    vm.setSortOrder(AppSortOrder.RECENTLY_INSTALLED)
+    assertEquals(AppSortOrder.RECENTLY_INSTALLED, vm.uiState.value.sortOrder)
+
+    vm.uninstallApp(alphaSys)
     assertTrue(vm.uiState.value.statusMessage?.contains("system app") == true)
   }
 
@@ -177,6 +234,7 @@ class ExampleRobolectricTest {
     composeTestRule.setContent {
       AppListRow(
         app = userApp,
+        sortOrder = AppSortOrder.NAME_ASC,
         iconCache = null,
         onOpen = { opened = true },
         onUninstall = { uninstalled = true },
@@ -206,6 +264,7 @@ class ExampleRobolectricTest {
     composeTestRule.setContent {
       AppListRow(
         app = systemApp,
+        sortOrder = AppSortOrder.NAME_ASC,
         iconCache = null,
         onOpen = {},
         onUninstall = {},
