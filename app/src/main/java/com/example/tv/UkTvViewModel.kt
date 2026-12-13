@@ -42,7 +42,7 @@ class UkTvViewModel(
     _uiState.update {
       it.copy(
         isLoadingEpg = true,
-        epgStatusText = "Updating live UK TV guide...",
+        epgStatusText = "Fetching live UK TV titles...",
       )
     }
     viewModelScope.launch(Dispatchers.IO) {
@@ -58,8 +58,8 @@ class UkTvViewModel(
         }
       val matched = enriched.count { it.nowPlaying != null }
       val status =
-        if (matched > 0) "Live UK guide active · $matched channels on air"
-        else "UK Freeview & Sky Guide"
+        if (matched > 0) "Live UK TV · $matched/${baseChannels.size} channels with live titles"
+        else "UK Freeview & Sky · Offline/EPG unavailable"
 
       _uiState.update { state ->
         state.copy(
@@ -186,6 +186,7 @@ class UkTvViewModel(
           trimmed.isEmpty() ||
             ch.name.lowercase(locale).contains(trimmed) ||
             ch.nowPlaying?.title?.lowercase(locale)?.contains(trimmed) == true ||
+            ch.nextUp?.title?.lowercase(locale)?.contains(trimmed) == true ||
             ch.freeviewNumber?.toString() == trimmed ||
             ch.skyNumber?.toString() == trimmed
         matchesCategory && matchesQuery

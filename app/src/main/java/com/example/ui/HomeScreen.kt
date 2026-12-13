@@ -95,6 +95,7 @@ import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.delay
 
 private val CardShape = RoundedCornerShape(14.dp)
@@ -374,23 +375,39 @@ fun UkChannelCard(
       }
     }
 
-  val programmeLine =
-    remember(channel.nowPlaying, channel.nextUp, channel.category, platformLabel) {
-      val now = channel.nowPlaying
-      if (now != null) {
-        val timeFmt = SimpleDateFormat("HH:mm", Locale.UK)
-        val range = "${timeFmt.format(Date(now.startMillis))}–${timeFmt.format(Date(now.endMillis))}"
-        "On now ($range): ${now.title}"
-      } else {
-        "$platformLabel · ${channel.category.label}"
-      }
+  val nowLine =
+    remember(channel.nowPlaying) {
+      val now = channel.nowPlaying ?: return@remember null
+      val timeFmt =
+        SimpleDateFormat("HH:mm", Locale.UK).apply {
+          timeZone = TimeZone.getTimeZone("Europe/London")
+        }
+      val range = "${timeFmt.format(Date(now.startMillis))}–${timeFmt.format(Date(now.endMillis))}"
+      "Now ($range): ${now.title}"
+    }
+
+  val nextLine =
+    remember(channel.nextUp) {
+      val next = channel.nextUp ?: return@remember null
+      val timeFmt =
+        SimpleDateFormat("HH:mm", Locale.UK).apply {
+          timeZone = TimeZone.getTimeZone("Europe/London")
+        }
+      "Next ${timeFmt.format(Date(next.startMillis))}: ${next.title}"
+    }
+
+  val liveProgress =
+    remember(channel.nowPlaying) {
+      val now = channel.nowPlaying ?: return@remember null
+      val total = (now.endMillis - now.startMillis).coerceAtLeast(1L)
+      ((System.currentTimeMillis() - now.startMillis).toFloat() / total.toFloat()).coerceIn(0f, 1f)
     }
 
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .defaultMinSize(minHeight = 72.dp)
+        .defaultMinSize(minHeight = 84.dp)
         .clip(CardShape)
         .background(if (isFocused) NavyCardFocused else NavyCard.copy(alpha = 0.80f))
         .border(
@@ -423,7 +440,7 @@ fun UkChannelCard(
     Box(
       modifier =
         Modifier.width(72.dp)
-          .height(46.dp)
+          .height(48.dp)
           .clip(LogoShape)
           .background(accentColor.copy(alpha = 0.16f))
           .border(1.dp, accentColor.copy(alpha = 0.55f), LogoShape),
@@ -441,27 +458,72 @@ fun UkChannelCard(
     Spacer(modifier = Modifier.width(12.dp))
 
     Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = channel.name,
-        style = MaterialTheme.typography.titleMedium,
-        color = TextPrimary,
-        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Spacer(modifier = Modifier.height(2.dp))
-      Text(
-        text = programmeLine,
-        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-        color =
-          when {
-            channel.nowPlaying != null -> AccentBlue
-            isFocused -> TextSecondary
-            else -> TextMuted
-          },
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text(
+          text = channel.name,
+          style = MaterialTheme.typography.titleMedium,
+          color = TextPrimary,
+          fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
+        )
+        if (channel.nowPlaying != null) {
+          Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(LiveGreen))
+        }
+      }
+
+      Spacer(modifier = Modifier.height(3.dp))
+
+      if (nowLine != null) {
+        Text(
+          text = nowLine,
+          style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+          color = if (isFocused) TextPrimary else AccentBlue,
+          fontWeight = FontWeight.Medium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (liveProgress != null) {
+          Spacer(modifier = Modifier.height(4.dp))
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(PanelBorder)
+          ) {
+            Box(
+              modifier =
+                Modifier.fillMaxWidth(liveProgress.coerceAtLeast(0.03f))
+                  .height(3.dp)
+                  .clip(CircleShape)
+                  .background(accentColor)
+            )
+          }
+        }
+        if (nextLine != null) {
+          Spacer(modifier = Modifier.height(3.dp))
+          Text(
+            text = nextLine,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+            color = if (isFocused) TextSecondary else TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      } else {
+        Text(
+          text = nextLine ?: "$platformLabel · ${channel.category.label}",
+          style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+          color = if (isFocused) TextSecondary else TextMuted,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
 
     Spacer(modifier = Modifier.width(10.dp))

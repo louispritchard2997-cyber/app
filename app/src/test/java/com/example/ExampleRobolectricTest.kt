@@ -124,6 +124,55 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `epg repository parses Sky linear services and schedule JSON accurately`() {
+    val repo = UkEpgRepository()
+    val servicesJson =
+      """
+      {
+        "services": [
+          {"sid": "9999", "t": "BBC One Lon", "c": "801"},
+          {"sid": "2002", "t": "BBC One Lon", "c": "101"},
+          {"sid": "2003", "t": "ITV1 +1", "c": "203"},
+          {"sid": "4010", "t": "SkySp MainEv", "c": "401"},
+          {"sid": "1621", "t": "Ch 4", "c": "104"}
+        ]
+      }
+      """
+        .trimIndent()
+
+    val sidMap = repo.parseSkyServicesJson(servicesJson, UkChannelCatalog.allChannels)
+    assertEquals("bbc_one", sidMap["2002"])
+    assertEquals("sky_sports_main_event", sidMap["4010"])
+    assertEquals("channel_4", sidMap["1621"])
+    assertTrue(!sidMap.containsKey("9999"))
+    assertTrue(!sidMap.containsKey("2003"))
+
+    val nowMs = 1_700_000_000_000L
+    val nowSec = nowMs / 1000L
+    val scheduleJson =
+      """
+      {
+        "schedule": [
+          {
+            "sid": "4010",
+            "events": [
+              {"st": ${nowSec - 1800}, "d": 3600, "t": "Super Sunday: Arsenal vs Chelsea"},
+              {"st": ${nowSec + 1800}, "d": 3600, "t": "Sky Sports News Live"}
+            ]
+          }
+        ]
+      }
+      """
+        .trimIndent()
+
+    val parsed = repo.parseSkyScheduleJson(scheduleJson, sidMap, nowMs)
+    val skySports = parsed["sky_sports_main_event"]
+    assertNotNull(skySports)
+    assertEquals("Super Sunday: Arsenal vs Chelsea", skySports!!.nowPlaying?.title)
+    assertEquals("Sky Sports News Live", skySports.nextUp?.title)
+  }
+
+  @Test
   fun `viewModel filters by category, search query, channel number, and sort mode`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val vm = UkTvViewModel(app)
@@ -143,8 +192,9 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `channel card shows live programme and triggers Stremio search on click`() {
+  fun `channel card shows live Now and Next titles and triggers Stremio search on click`() {
     var clicked = false
+    val nowMs = System.currentTimeMillis()
     val bbcOne =
       UkChannel(
         id = "bbc_one",
@@ -154,7 +204,8 @@ class ExampleRobolectricTest {
         platforms = setOf(ChannelPlatform.FREEVIEW, ChannelPlatform.SKY),
         freeviewNumber = 1,
         skyNumber = 101,
-        nowPlaying = LiveProgramme("Doctor Who", 1_700_000_000_000L, 1_700_003_600_000L),
+        nowPlaying = LiveProgramme("Doctor Who", nowMs - 600_000L, nowMs + 1_800_000L),
+        nextUp = LiveProgramme("BBC News at Ten", nowMs + 1_800_000L, nowMs + 3_600_000L),
       )
 
     composeTestRule.setContent {
@@ -164,6 +215,8 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("channel_bbc_one").assertIsDisplayed()
     composeTestRule.onNodeWithText("BBC One").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Doctor Who", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("BBC News at Ten", substring = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("channel_bbc_one").performClick()
     assertTrue(clicked)
   }
