@@ -158,7 +158,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Image(
-            painter = painterResource(R.drawable.ic_louis_tv_simple_1797122060205),
+            painter = painterResource(R.drawable.ic_louis_tv_mark_1797122728797),
             contentDescription = stringResource(R.string.app_name),
             contentScale = ContentScale.Crop,
             modifier =
