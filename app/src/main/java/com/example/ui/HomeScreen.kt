@@ -1,106 +1,87 @@
 package com.example.ui
 
 import android.view.KeyEvent as NativeKeyEvent
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.launcher.AppIconCache
 import com.example.launcher.AppItem
 import com.example.launcher.LauncherViewModel
-import com.example.ui.components.AppOptionsOverlay
-import com.example.ui.components.AppTileCard
-import com.example.ui.components.HiddenAppsDialog
-import com.example.ui.components.QuickSettingsPanel
-import com.example.ui.components.RenameAppDialog
-import com.example.ui.components.TopBar
-import com.example.ui.components.VpnChooserDialog
-import com.example.ui.components.WallpaperBackground
-import com.example.ui.components.WallpaperPickerDialog
 import com.example.ui.theme.AccentBlue
+import com.example.ui.theme.FocusRingWhite
+import com.example.ui.theme.NavyDeepest
 import com.example.ui.theme.PanelBorder
 import com.example.ui.theme.PanelSurface
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private val RowShape = RoundedCornerShape(10.dp)
+private val RowBg = Color(0xFF182030)
+private val RowFocusedBg = Color(0xFF273754)
+private val UninstallBg = Color(0xFF421C22)
+private val UninstallFocusedBg = Color(0xFFD93848)
 
 @Composable
 fun HomeScreen(viewModel: LauncherViewModel) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-  val onLaunchApp = remember(viewModel) { { app: AppItem -> viewModel.launchApp(app) } }
-  val onOpenAppOptions = remember(viewModel) { { app: AppItem -> viewModel.openAppOptions(app) } }
-  val onReorderMove = remember(viewModel) { { offset: Int -> viewModel.moveReorderingAppByOffset(offset) } }
-  val onFinishReorder = remember(viewModel) { { viewModel.stopReorder() } }
-  val onOpenQuickSettings = remember(viewModel) { { viewModel.toggleQuickSettings(true) } }
-
-  val photoPickerLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.PickVisualMedia(),
-      onResult = { uri -> if (uri != null) viewModel.importCustomWallpaper(uri) },
-    )
-
-  val openDocFallbackLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.OpenDocument(),
-      onResult = { uri -> if (uri != null) viewModel.importCustomWallpaper(uri) },
-    )
-
-  val hasAnyModalOpen =
-    uiState.showQuickSettings ||
-      uiState.selectedAppForOptions != null ||
-      uiState.renamingApp != null ||
-      uiState.showHiddenAppsDialog ||
-      uiState.showWallpaperDialog ||
-      uiState.showVpnChooserDialog
-
-  BackHandler(enabled = !hasAnyModalOpen) {
-    if (uiState.isReorderMode) {
-      viewModel.stopReorder()
-    }
-  }
+  val onOpen = remember(viewModel) { { app: AppItem -> viewModel.openApp(app) } }
+  val onUninstall = remember(viewModel) { { app: AppItem -> viewModel.uninstallApp(app) } }
+  val onRefresh = remember(viewModel) { { viewModel.refreshApps() } }
 
   LaunchedEffect(uiState.statusMessage) {
     if (uiState.statusMessage != null) {
@@ -109,313 +90,268 @@ fun HomeScreen(viewModel: LauncherViewModel) {
     }
   }
 
-  val firstTileFocusRequester = remember { FocusRequester() }
-  val firstAppPackage =
-    uiState.pinnedApps.firstOrNull()?.packageName ?: uiState.regularApps.firstOrNull()?.packageName
+  val firstAppFocus = remember { FocusRequester() }
+  var didInitialFocus by remember { mutableStateOf(false) }
 
-  LaunchedEffect(uiState.isLoading, firstAppPackage, hasAnyModalOpen) {
-    if (!uiState.isLoading && firstAppPackage != null && !hasAnyModalOpen) {
+  LaunchedEffect(uiState.isLoading, uiState.apps.isNotEmpty()) {
+    if (!uiState.isLoading && uiState.apps.isNotEmpty() && !didInitialFocus) {
+      didInitialFocus = true
       try {
-        firstTileFocusRequester.requestFocus()
+        firstAppFocus.requestFocus()
       } catch (_: Exception) {
       }
     }
   }
 
-  BoxWithConstraints(
+  Box(
     modifier =
       Modifier.fillMaxSize()
-        .onPreviewKeyEvent { keyEvent ->
-          val code = keyEvent.nativeKeyEvent.keyCode
-          if (
-            (code == NativeKeyEvent.KEYCODE_MENU || code == NativeKeyEvent.KEYCODE_SETTINGS) &&
-              uiState.selectedAppForOptions == null &&
-              uiState.renamingApp == null &&
-              !uiState.showHiddenAppsDialog &&
-              !uiState.showWallpaperDialog &&
-              !uiState.showVpnChooserDialog
-          ) {
-            if (keyEvent.type == KeyEventType.KeyUp) {
-              viewModel.toggleQuickSettings()
-            }
-            true
-          } else {
-            false
-          }
-        }
+        .background(NavyDeepest)
+        .windowInsetsPadding(WindowInsets.safeDrawing),
+    contentAlignment = Alignment.TopCenter,
   ) {
-    val isCompactWidth = maxWidth < 600.dp
-    val columnCount = if (isCompactWidth) 3 else 5
-    val horizontalPadding = if (isCompactWidth) 16.dp else 44.dp
-    val verticalPadding = if (isCompactWidth) 14.dp else 24.dp
-    val gridSpacing = if (isCompactWidth) 14.dp else 20.dp
-
-    WallpaperBackground(
-      wallpaperOption = uiState.wallpaperOption,
-      dimAlpha = uiState.wallpaperDimAlpha,
-      customWallpaperVersion = uiState.customWallpaperVersion,
-    )
-
     Column(
       modifier =
-        Modifier.fillMaxSize()
-          .windowInsetsPadding(WindowInsets.safeDrawing)
-          .padding(horizontal = horizontalPadding, vertical = verticalPadding)
+        Modifier.widthIn(max = 840.dp)
+          .fillMaxSize()
+          .padding(horizontal = 24.dp, vertical = 18.dp),
     ) {
-      TopBar(
-        use24HourClock = uiState.use24HourClock,
-        isReorderMode = uiState.isReorderMode,
-        isCompactWidth = isCompactWidth,
-        onOpenQuickSettings = onOpenQuickSettings,
-      )
-
-      Spacer(modifier = Modifier.height(if (isCompactWidth) 12.dp else 18.dp))
-
-      if (uiState.isLoading) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          CircularProgressIndicator(color = AccentBlue)
-        }
-      } else if (uiState.pinnedApps.isEmpty() && uiState.regularApps.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column {
           Text(
-            text = stringResource(R.string.no_apps_found),
-            style = MaterialTheme.typography.titleLarge,
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium,
+            color = TextPrimary,
+            fontWeight = FontWeight.SemiBold,
+          )
+          Text(
+            text = "${uiState.apps.size} apps",
+            style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary,
           )
         }
-      } else {
-        var assignedFirstFocus = false
 
-        LazyVerticalGrid(
-          columns = GridCells.Fixed(columnCount),
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-          horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-          verticalArrangement = Arrangement.spacedBy(gridSpacing),
-          modifier = Modifier.fillMaxSize(),
-        ) {
-          if (uiState.pinnedApps.isNotEmpty()) {
-            item(
-              span = { GridItemSpan(columnCount) },
-              key = "header_pinned",
-              contentType = { "header" },
-            ) {
-              GridSectionTitle(title = "Favorites")
-            }
-            assignedFirstFocus = true
-            itemsIndexed(
-              items = uiState.pinnedApps,
-              key = { _, app -> "pinned_${app.packageName}" },
-              contentType = { _, _ -> "app_tile" },
-            ) { index, app ->
-              val isReorderingThis =
-                uiState.isReorderMode && uiState.reorderingPackage == app.packageName
-              val requester =
-                when {
-                  isReorderingThis -> remember(app.packageName) { FocusRequester() }
-                  index == 0 -> firstTileFocusRequester
-                  else -> null
-                }
-              AppTileCard(
-                app = app,
-                iconCache = viewModel.iconCache,
-                columnCount = columnCount,
-                isReorderMode = uiState.isReorderMode,
-                isReorderingThis = isReorderingThis,
-                focusRequester = requester,
-                onLaunch = onLaunchApp,
-                onOpenOptions = onOpenAppOptions,
-                onReorderMove = onReorderMove,
-                onFinishReorder = onFinishReorder,
-                onOpenQuickSettings = onOpenQuickSettings,
-              )
-            }
-          }
+        SimpleButton(
+          text = "Refresh",
+          bgColor = RowBg,
+          focusedBgColor = RowFocusedBg,
+          onClick = onRefresh,
+          modifier = Modifier.testTag("refresh_button"),
+        )
+      }
 
-          if (uiState.regularApps.isNotEmpty()) {
-            if (uiState.pinnedApps.isNotEmpty()) {
-              item(
-                span = { GridItemSpan(columnCount) },
-                key = "header_all_apps",
-                contentType = { "header" },
-              ) {
-                GridSectionTitle(
-                  title = stringResource(R.string.all_apps_section_title),
-                  modifier = Modifier.padding(top = 6.dp),
-                )
-              }
-            }
-            val assignFirstHere = !assignedFirstFocus
-            itemsIndexed(
-              items = uiState.regularApps,
-              key = { _, app -> "app_${app.packageName}" },
-              contentType = { _, _ -> "app_tile" },
-            ) { index, app ->
-              val isReorderingThis =
-                uiState.isReorderMode && uiState.reorderingPackage == app.packageName
-              val requester =
-                when {
-                  isReorderingThis -> remember(app.packageName) { FocusRequester() }
-                  assignFirstHere && index == 0 -> firstTileFocusRequester
-                  else -> null
-                }
-              AppTileCard(
-                app = app,
-                iconCache = viewModel.iconCache,
-                columnCount = columnCount,
-                isReorderMode = uiState.isReorderMode,
-                isReorderingThis = isReorderingThis,
-                focusRequester = requester,
-                onLaunch = onLaunchApp,
-                onOpenOptions = onOpenAppOptions,
-                onReorderMove = onReorderMove,
-                onFinishReorder = onFinishReorder,
-                onOpenQuickSettings = onOpenQuickSettings,
-              )
-            }
+      Spacer(modifier = Modifier.height(14.dp))
+
+      when {
+        uiState.isLoading -> {
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = AccentBlue)
           }
         }
-      }
-    }
-
-    AnimatedVisibility(
-      visible = uiState.statusMessage != null,
-      enter = fadeIn(tween(80)),
-      exit = fadeOut(tween(70)),
-      modifier =
-        Modifier.align(Alignment.BottomCenter)
-          .windowInsetsPadding(WindowInsets.safeDrawing)
-          .padding(bottom = 24.dp),
-    ) {
-      uiState.statusMessage?.let { msg ->
-        Box(
-          modifier =
-            Modifier.clip(CircleShape)
-              .background(PanelSurface)
-              .border(1.dp, PanelBorder, CircleShape)
-              .padding(horizontal = 20.dp, vertical = 10.dp)
-        ) {
-          Text(text = msg, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-        }
-      }
-    }
-
-    AnimatedVisibility(
-      visible = uiState.showQuickSettings,
-      enter = fadeIn(tween(80)),
-      exit = fadeOut(tween(70)),
-    ) {
-      QuickSettingsPanel(
-        quickSettings = uiState.quickSettings,
-        hiddenCount = uiState.hiddenApps.size,
-        wallpaperOption = uiState.wallpaperOption,
-        use24HourClock = uiState.use24HourClock,
-        launchOnBoot = uiState.launchOnBoot,
-        onExecuteQuickSetting = { action -> viewModel.executeQuickSetting(action) },
-        onOpenWallpaperDialog = { viewModel.openWallpaperDialog(true) },
-        onOpenHiddenAppsDialog = { viewModel.openHiddenAppsDialog(true) },
-        onToggle24HourClock = { viewModel.set24HourClock(!uiState.use24HourClock) },
-        onToggleLaunchOnBoot = { viewModel.setLaunchOnBoot(!uiState.launchOnBoot) },
-        onRefreshApps = { viewModel.refreshApps() },
-        onDismiss = { viewModel.toggleQuickSettings(false) },
-      )
-    }
-
-    uiState.selectedAppForOptions?.let { selectedApp ->
-      AppOptionsOverlay(
-        app = selectedApp,
-        onOpen = {
-          viewModel.closeAppOptions()
-          viewModel.launchApp(selectedApp)
-        },
-        onTogglePin = { viewModel.togglePin(selectedApp) },
-        onRename = { viewModel.openRenameDialog(selectedApp) },
-        onReorder = { viewModel.startReorder(selectedApp) },
-        onHide = { viewModel.hideApp(selectedApp) },
-        onAppInfo = { viewModel.openAppInfo(selectedApp) },
-        onDismiss = { viewModel.closeAppOptions() },
-      )
-    }
-
-    uiState.renamingApp?.let { app ->
-      RenameAppDialog(
-        app = app,
-        onSave = { newName -> viewModel.renameApp(app.packageName, newName) },
-        onReset = { viewModel.resetAppName(app.packageName) },
-        onDismiss = { viewModel.closeRenameDialog() },
-      )
-    }
-
-    if (uiState.showHiddenAppsDialog) {
-      HiddenAppsDialog(
-        hiddenApps = uiState.hiddenApps,
-        onUnhide = { pkg -> viewModel.unhideApp(pkg) },
-        onDismiss = { viewModel.openHiddenAppsDialog(false) },
-      )
-    }
-
-    if (uiState.showWallpaperDialog) {
-      WallpaperPickerDialog(
-        selectedOption = uiState.wallpaperOption,
-        dimAlpha = uiState.wallpaperDimAlpha,
-        hasCustomWallpaper = uiState.hasCustomWallpaperFile,
-        onSelectOption = { option -> viewModel.setWallpaperOption(option) },
-        onPickCustomPhoto = {
-          try {
-            photoPickerLauncher.launch(
-              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        uiState.apps.isEmpty() -> {
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+              text = stringResource(R.string.no_apps_found),
+              style = MaterialTheme.typography.titleLarge,
+              color = TextSecondary,
             )
-          } catch (_: Exception) {
-            try {
-              openDocFallbackLauncher.launch(arrayOf("image/*"))
-            } catch (_: Exception) {
-              viewModel.showStatus("No image picker app available on this Fire TV")
+          }
+        }
+        else -> {
+          LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("apps_list"),
+            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            itemsIndexed(
+              items = uiState.apps,
+              key = { _, app -> app.packageName },
+            ) { index, app ->
+              AppListRow(
+                app = app,
+                iconCache = viewModel.iconCache,
+                focusRequester = if (index == 0) firstAppFocus else null,
+                onOpen = onOpen,
+                onUninstall = onUninstall,
+              )
             }
           }
-        },
-        onCycleDim = {
-          val nextDim =
-            when {
-              uiState.wallpaperDimAlpha < 0.2f -> 0.25f
-              uiState.wallpaperDimAlpha < 0.4f -> 0.45f
-              uiState.wallpaperDimAlpha < 0.6f -> 0.65f
-              else -> 0.10f
+        }
+      }
+    }
+
+    uiState.statusMessage?.let { msg ->
+      Box(
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .padding(bottom = 20.dp)
+            .clip(RowShape)
+            .background(PanelSurface)
+            .border(1.dp, PanelBorder, RowShape)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+      ) {
+        Text(text = msg, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+      }
+    }
+  }
+}
+
+@Composable
+fun AppListRow(
+  app: AppItem,
+  iconCache: AppIconCache?,
+  focusRequester: FocusRequester? = null,
+  onOpen: (AppItem) -> Unit,
+  onUninstall: (AppItem) -> Unit,
+) {
+  var openFocused by remember { mutableStateOf(false) }
+  var icon by
+    remember(app.packageName, app.activityName) {
+      mutableStateOf<ImageBitmap?>(iconCache?.getCached(app))
+    }
+
+  LaunchedEffect(app.packageName, app.activityName) {
+    if (icon == null && iconCache != null) {
+      icon = withContext(Dispatchers.IO) { iconCache.get(app) }
+    }
+  }
+
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Row(
+      modifier =
+        Modifier.weight(1f)
+          .defaultMinSize(minHeight = 56.dp)
+          .clip(RowShape)
+          .background(if (openFocused) RowFocusedBg else RowBg)
+          .border(
+            width = if (openFocused) 2.dp else 1.dp,
+            color = if (openFocused) FocusRingWhite else PanelBorder,
+            shape = RowShape,
+          )
+          .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+          .onFocusChanged { openFocused = it.isFocused }
+          .onPreviewKeyEvent { event ->
+            val code = event.nativeKeyEvent.keyCode
+            val isSelect =
+              code == NativeKeyEvent.KEYCODE_DPAD_CENTER ||
+                code == NativeKeyEvent.KEYCODE_ENTER ||
+                code == NativeKeyEvent.KEYCODE_NUMPAD_ENTER
+            if (isSelect) {
+              if (event.type == KeyEventType.KeyUp) {
+                onOpen(app)
+              }
+              true
+            } else {
+              false
             }
-          viewModel.setWallpaperDimAlpha(nextDim)
-        },
-        onDismiss = { viewModel.openWallpaperDialog(false) },
+          }
+          .clickable { onOpen(app) }
+          .padding(horizontal = 14.dp, vertical = 10.dp)
+          .testTag("open_${app.packageName}"),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      val currentIcon = icon
+      if (currentIcon != null) {
+        Image(
+          bitmap = currentIcon,
+          contentDescription = app.displayLabel,
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.size(36.dp),
+        )
+      } else {
+        Icon(
+          painter = painterResource(R.drawable.ic_apps),
+          contentDescription = app.displayLabel,
+          tint = TextSecondary,
+          modifier = Modifier.size(32.dp),
+        )
+      }
+
+      Spacer(modifier = Modifier.width(14.dp))
+
+      Text(
+        text = app.displayLabel,
+        style = MaterialTheme.typography.titleMedium,
+        color = TextPrimary,
+        fontWeight = if (openFocused) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+      )
+
+      Text(
+        text = "Open",
+        style = MaterialTheme.typography.labelLarge,
+        color = if (openFocused) FocusRingWhite else TextSecondary,
       )
     }
 
-    if (uiState.showVpnChooserDialog) {
-      val hasSystemVpn = uiState.quickSettings.any { it.id == "vpn" && it.intent != null }
-      VpnChooserDialog(
-        vpnApps = uiState.vpnApps,
-        hasSystemVpnSettings = hasSystemVpn,
-        onLaunchVpnApp = { app ->
-          viewModel.closeVpnChooser()
-          viewModel.launchApp(app)
-        },
-        onOpenSystemVpnSettings = { viewModel.openSystemVpnSettings() },
-        onDismiss = { viewModel.closeVpnChooser() },
+    if (app.canUninstall) {
+      SimpleButton(
+        text = if (app.isUpdatedSystemApp) "Uninstall Updates" else "Uninstall",
+        bgColor = UninstallBg,
+        focusedBgColor = UninstallFocusedBg,
+        onClick = { onUninstall(app) },
+        modifier = Modifier.testTag("uninstall_${app.packageName}"),
       )
     }
   }
 }
 
 @Composable
-private fun GridSectionTitle(
-  title: String,
+private fun SimpleButton(
+  text: String,
+  bgColor: Color,
+  focusedBgColor: Color,
+  onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Text(
-    text = title,
-    style =
-      MaterialTheme.typography.titleMedium.copy(
-        fontSize = 15.sp,
-        letterSpacing = 0.3.sp,
-      ),
-    fontWeight = FontWeight.SemiBold,
-    color = TextPrimary.copy(alpha = 0.86f),
-    modifier = modifier.padding(start = 4.dp, bottom = 2.dp),
-  )
+  var isFocused by remember { mutableStateOf(false) }
+
+  Box(
+    modifier =
+      modifier
+        .defaultMinSize(minWidth = 88.dp, minHeight = 56.dp)
+        .clip(RowShape)
+        .background(if (isFocused) focusedBgColor else bgColor)
+        .border(
+          width = if (isFocused) 2.dp else 1.dp,
+          color = if (isFocused) FocusRingWhite else PanelBorder,
+          shape = RowShape,
+        )
+        .onFocusChanged { isFocused = it.isFocused }
+        .onPreviewKeyEvent { event ->
+          val code = event.nativeKeyEvent.keyCode
+          val isSelect =
+            code == NativeKeyEvent.KEYCODE_DPAD_CENTER ||
+              code == NativeKeyEvent.KEYCODE_ENTER ||
+              code == NativeKeyEvent.KEYCODE_NUMPAD_ENTER
+          if (isSelect) {
+            if (event.type == KeyEventType.KeyUp) {
+              onClick()
+            }
+            true
+          } else {
+            false
+          }
+        }
+        .clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 10.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = text,
+      style = MaterialTheme.typography.labelLarge,
+      color = TextPrimary,
+      fontWeight = FontWeight.Medium,
+    )
+  }
 }

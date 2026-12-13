@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -44,27 +43,9 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    viewModel.returnHome()
-  }
-
-  override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-    if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SETTINGS) {
-      val state = viewModel.uiState.value
-      if (
-        state.selectedAppForOptions == null &&
-          state.renamingApp == null &&
-          !state.showHiddenAppsDialog &&
-          !state.showWallpaperDialog &&
-          !state.showVpnChooserDialog
-      ) {
-        viewModel.toggleQuickSettings()
-        return true
-      }
-    }
-    return super.onKeyUp(keyCode, event)
+  override fun onResume() {
+    super.onResume()
+    viewModel.refreshApps()
   }
 
   override fun onDestroy() {

@@ -6,23 +6,20 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
+import android.content.pm.ResolveInfo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.launcher.AppItem
 import com.example.launcher.AppRepository
 import com.example.launcher.LauncherViewModel
-import com.example.launcher.PreferencesStore
-import com.example.launcher.WallpaperOption
-import com.example.ui.components.TvTextField
+import com.example.ui.AppListRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,48 +42,27 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `preferences store persists pin rename hide order and wallpaper`() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val prefs = PreferencesStore(context)
-
-    prefs.setPinnedOrder(listOf("com.netflix.ninja", "com.google.android.youtube.tv"))
-    prefs.setCustomOrder(listOf("org.xbmc.kodi", "com.plexapp.android"))
-    prefs.setCustomNames(mapOf("org.xbmc.kodi" to "Media Center"))
-    prefs.setHiddenPackages(setOf("com.amazon.avod"))
-    prefs.setWallpaperOption(WallpaperOption.AURORA_NAVY)
-    prefs.setWallpaperDimAlpha(0.45f)
-    prefs.set24HourClock(true)
-
-    val reloaded = PreferencesStore(context)
-    assertEquals(listOf("com.netflix.ninja", "com.google.android.youtube.tv"), reloaded.getPinnedOrder())
-    assertEquals(listOf("org.xbmc.kodi", "com.plexapp.android"), reloaded.getCustomOrder())
-    assertEquals("Media Center", reloaded.getCustomNames()["org.xbmc.kodi"])
-    assertTrue("com.amazon.avod" in reloaded.getHiddenPackages())
-    assertEquals(WallpaperOption.AURORA_NAVY, reloaded.getWallpaperOption())
-    assertEquals(0.45f, reloaded.getWallpaperDimAlpha(), 0.001f)
-    assertTrue(reloaded.is24HourClock())
-  }
-
-  @Test
-  fun `repository detects leanback and standard launcher apps and applies customizations`() {
+  fun `repository detects apps and distinguishes system vs uninstallable`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val shadowPm = shadowOf(context.packageManager)
 
     val tvPkg = "com.example.tvplayer"
     val sideloadPkg = "com.example.sideloaded"
-    val hiddenPkg = "com.example.hiddenapp"
+    val sysPkg = "com.example.systemapp"
 
     listOf(
-        Triple(tvPkg, "TV Player", true),
-        Triple(sideloadPkg, "Sideloaded Tool", false),
-        Triple(hiddenPkg, "Hidden Tool", false),
+        Triple(tvPkg, "TV Player", Pair(true, 0)),
+        Triple(sideloadPkg, "Sideloaded Tool", Pair(false, 0)),
+        Triple(sysPkg, "Built-in System", Pair(true, ApplicationInfo.FLAG_SYSTEM)),
       )
-      .forEach { (pkg, label, isLeanback) ->
+      .forEach { (pkg, label, flagsPair) ->
+        val (isLeanback, flagsValue) = flagsPair
         val appInfo =
           ApplicationInfo().apply {
             packageName = pkg
             name = label
             nonLocalizedLabel = label
+            flags = flagsValue
           }
         val pkgInfo =
           PackageInfo().apply {
@@ -103,20 +79,17 @@ class ExampleRobolectricTest {
               )
           }
         shadowPm.installPackage(pkgInfo)
+        val category =
+          if (isLeanback) Intent.CATEGORY_LEANBACK_LAUNCHER else Intent.CATEGORY_LAUNCHER
         val intent =
           Intent(Intent.ACTION_MAIN).apply {
-            addCategory(
-              if (isLeanback) Intent.CATEGORY_LEANBACK_LAUNCHER else Intent.CATEGORY_LAUNCHER
-            )
+            addCategory(category)
             setClassName(pkg, "$pkg.MainActivity")
           }
+        @Suppress("DEPRECATION")
         shadowPm.addResolveInfoForIntent(
-          Intent(Intent.ACTION_MAIN).apply {
-            addCategory(
-              if (isLeanback) Intent.CATEGORY_LEANBACK_LAUNCHER else Intent.CATEGORY_LAUNCHER
-            )
-          },
-          android.content.pm.ResolveInfo().apply {
+          Intent(Intent.ACTION_MAIN).apply { addCategory(category) },
+          ResolveInfo().apply {
             activityInfo = pkgInfo.activities!![0]
             nonLocalizedLabel = label
           },
@@ -124,69 +97,126 @@ class ExampleRobolectricTest {
         shadowPm.addActivityIfNotPresent(intent.component)
       }
 
-    val prefs = PreferencesStore(context)
-    prefs.setPinnedOrder(listOf(tvPkg))
-    prefs.setHiddenPackages(setOf(hiddenPkg))
-    prefs.setCustomNames(mapOf(sideloadPkg to "My Sideload"))
+    val repo = AppRepository(context)
+    val apps = repo.loadAllApps()
 
-    val repo = AppRepository(context, prefs)
-    val bundle = repo.loadAll()
+    val tvApp = apps.firstOrNull { it.packageName == tvPkg }
+    val sideloadApp = apps.firstOrNull { it.packageName == sideloadPkg }
+    val systemApp = apps.firstOrNull { it.packageName == sysPkg }
 
-    assertEquals(1, bundle.pinnedApps.size)
-    assertEquals(tvPkg, bundle.pinnedApps.first().packageName)
-    assertTrue(bundle.pinnedApps.first().isLeanback)
+    assertNotNull(tvApp)
+    assertTrue(tvApp!!.canUninstall)
+    assertTrue(tvApp.isLeanback)
 
-    assertEquals(1, bundle.regularApps.size)
-    assertEquals("My Sideload", bundle.regularApps.first().displayLabel)
-    assertFalse(bundle.regularApps.first().isLeanback)
+    assertNotNull(sideloadApp)
+    assertTrue(sideloadApp!!.canUninstall)
+    assertTrue(sideloadApp.isSideloaded)
 
-    assertEquals(1, bundle.hiddenApps.size)
-    assertEquals(hiddenPkg, bundle.hiddenApps.first().packageName)
+    assertNotNull(systemApp)
+    assertFalse(systemApp!!.canUninstall)
   }
 
   @Test
-  fun `viewModel manages pin rename hide and settings cleanly offline`() {
-    val app = ApplicationProvider.getApplicationContext<Application>()
-    val vm = LauncherViewModel(app)
-    val sample =
+  fun `repository launches ACTION_DELETE intent to uninstall user app`() {
+    val appContext = ApplicationProvider.getApplicationContext<Application>()
+    val repo = AppRepository(appContext)
+    val userApp =
       AppItem(
-        packageName = "com.example.video",
+        packageName = "com.example.removable",
         activityName = ".MainActivity",
-        originalLabel = "Video App",
-        displayLabel = "Video App",
-        isPinned = false,
-        isHidden = false,
+        displayLabel = "Removable App",
         isLeanback = true,
+        isSystem = false,
+        isUpdatedSystemApp = false,
         isSideloaded = false,
       )
 
-    vm.togglePin(sample)
-    assertTrue("com.example.video" in vm.prefs.getPinnedOrder())
+    val started = repo.uninstallApp(userApp)
+    assertTrue(started)
 
-    vm.renameApp("com.example.video", "Movies")
-    assertEquals("Movies", vm.prefs.getCustomNames()["com.example.video"])
-
-    vm.hideApp(sample)
-    assertTrue("com.example.video" in vm.prefs.getHiddenPackages())
-    assertFalse("com.example.video" in vm.prefs.getPinnedOrder())
+    val nextIntent = shadowOf(appContext).nextStartedActivity
+    assertNotNull(nextIntent)
+    assertEquals(Intent.ACTION_DELETE, nextIntent.action)
+    assertEquals("package:com.example.removable", nextIntent.dataString)
   }
 
   @Test
-  fun `tv text field does not trigger typing until clicked`() {
+  fun `viewModel blocks uninstalling system apps with clear message`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+    val systemApp =
+      AppItem(
+        packageName = "com.example.sys",
+        activityName = ".MainActivity",
+        displayLabel = "System Core",
+        isLeanback = true,
+        isSystem = true,
+        isUpdatedSystemApp = false,
+        isSideloaded = false,
+      )
+
+    vm.uninstallApp(systemApp)
+    assertTrue(vm.uiState.value.statusMessage?.contains("system app") == true)
+  }
+
+  @Test
+  fun `app list row supports open and uninstall for user apps`() {
+    var opened = false
+    var uninstalled = false
+    val userApp =
+      AppItem(
+        packageName = "com.example.player",
+        activityName = ".MainActivity",
+        displayLabel = "Media Player",
+        isLeanback = true,
+        isSystem = false,
+        isUpdatedSystemApp = false,
+        isSideloaded = false,
+      )
+
     composeTestRule.setContent {
-      TvTextField(
-        value = "Netflix",
-        onValueChange = {},
-        label = "Display Name",
-        modifier = Modifier.testTag("tv_field"),
+      AppListRow(
+        app = userApp,
+        iconCache = null,
+        onOpen = { opened = true },
+        onUninstall = { uninstalled = true },
       )
     }
 
     composeTestRule.waitForIdle()
-    val isEditable = SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)
-    composeTestRule.onNodeWithTag("tv_field").assert(!isEditable)
-    composeTestRule.onNodeWithTag("tv_field").performClick()
+    composeTestRule.onNodeWithTag("open_com.example.player").assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithTag("uninstall_com.example.player").assertIsDisplayed().performClick()
+    assertTrue(opened)
+    assertTrue(uninstalled)
+  }
+
+  @Test
+  fun `app list row hides uninstall button for system apps`() {
+    val systemApp =
+      AppItem(
+        packageName = "com.example.sys",
+        activityName = ".MainActivity",
+        displayLabel = "System Settings",
+        isLeanback = true,
+        isSystem = true,
+        isUpdatedSystemApp = false,
+        isSideloaded = false,
+      )
+
+    composeTestRule.setContent {
+      AppListRow(
+        app = systemApp,
+        iconCache = null,
+        onOpen = {},
+        onUninstall = {},
+      )
+    }
+
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("tv_field").assert(isEditable)
+    composeTestRule.onNodeWithTag("open_com.example.sys").assertIsDisplayed()
+    assertEquals(
+      0,
+      composeTestRule.onAllNodesWithTag("uninstall_com.example.sys").fetchSemanticsNodes().size,
+    )
   }
 }
